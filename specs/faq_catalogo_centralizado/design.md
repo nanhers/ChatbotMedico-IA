@@ -1,6 +1,5 @@
 # Design — FAQ por catálogo centralizado (WhatsApp)
 
-> **Documento de diseño (SDD)**. Este archivo es una **propuesta** para revisarse juntos.
 
 ## 1. Objetivo
 Modificar **ChatbotMedico** para que el asistente pueda responder **preguntas frecuentes (FAQ)** usando información oficial, mediante un **tool-call adicional** llamado `get_official_faq` (además de `reply_message` y `schedule_appointment`) que:

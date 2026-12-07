@@ -48,7 +48,7 @@ public sealed class CalendarServiceTests
             .ReturnsAsync(Array.Empty<CalendarEventInfo>());
 
         clientMock
-            .Setup(c => c.CreateEventAsync(DefaultCalendarId, "Cita: Juan Perez", It.IsAny<string?>(), start, end, DefaultTimeZone))
+            .Setup(c => c.CreateEventAsync(DefaultCalendarId, "Cita: Juan Perez | Teléfono Seguimiento: 5551112222", It.IsAny<string?>(), start, end, DefaultTimeZone))
             .ReturnsAsync(new CalendarEventInfo(
                 EventId: "evt123",
                 CalendarId: DefaultCalendarId,
@@ -62,6 +62,7 @@ public sealed class CalendarServiceTests
         {
             Name = "Juan Perez",
             Phone = "5550000000",
+            FollowUpPhone = "5551112222",
             StartTime = start.ToString("O"),
             EndTime = end.ToString("O"),
             TimeZone = " "
@@ -83,12 +84,38 @@ public sealed class CalendarServiceTests
         {
             Name = "Juan Perez",
             Phone = "5550000000",
+            FollowUpPhone = "5551112222",
             StartTime = "2026-10-09T10:00:00-06:00",
             EndTime = "2026-10-09T10:00:00-06:00",
             TimeZone = null
         };
 
         await Assert.ThrowsAsync<CalendarService.ValidationProblemException>(() => sut.CreateEventAsync(req));
+    }
+
+    [Fact]
+    public async Task CreateEventAsync_WhenFollowUpPhoneIsMissing_ThrowsValidationProblemException_AndDoesNotCallClient()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        var start = DateTimeOffset.Now.AddMinutes(5);
+        var end = start.AddMinutes(45);
+
+        var req = new CreateCalendarEventRequestDto
+        {
+            Name = "Juan Perez",
+            Phone = "5550000000",
+            FollowUpPhone = " ",
+            StartTime = start.ToString("O"),
+            EndTime = end.ToString("O"),
+            TimeZone = null
+        };
+
+        await Assert.ThrowsAsync<CalendarService.ValidationProblemException>(() => sut.CreateEventAsync(req));
+
+        clientMock.Verify(c => c.ListEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.CreateEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
     }
 
     [Fact]
@@ -108,6 +135,7 @@ public sealed class CalendarServiceTests
         {
             Name = "Juan Perez",
             Phone = "5550000000",
+            FollowUpPhone = "5551112222",
             StartTime = start.ToString("O"),
             EndTime = end.ToString("O"),
             TimeZone = null
@@ -135,7 +163,7 @@ public sealed class CalendarServiceTests
             .ReturnsAsync(Array.Empty<CalendarEventInfo>());
 
         clientMock
-            .Setup(c => c.CreateEventAsync(DefaultCalendarId, "Cita: Juan Perez", It.IsAny<string?>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), DefaultTimeZone))
+            .Setup(c => c.CreateEventAsync(DefaultCalendarId, "Cita: Juan Perez | Teléfono Seguimiento: 5551112222", It.IsAny<string?>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), DefaultTimeZone))
             .ReturnsAsync(new CalendarEventInfo(
                 EventId: "evt123",
                 CalendarId: DefaultCalendarId,
@@ -149,6 +177,7 @@ public sealed class CalendarServiceTests
         {
             Name = "Juan Perez",
             Phone = "5550000000",
+            FollowUpPhone = "5551112222",
             StartTime = start.ToString("O"),
             EndTime = end.ToString("O"),
             TimeZone = null
@@ -191,6 +220,7 @@ public sealed class CalendarServiceTests
         {
             Name = "Juan Perez",
             Phone = "5550000000",
+            FollowUpPhone = "5551112222",
             StartTime = start.ToString("O"),
             EndTime = end.ToString("O"),
             TimeZone = null
@@ -216,7 +246,7 @@ public sealed class CalendarServiceTests
             .ReturnsAsync(Array.Empty<CalendarEventInfo>());
 
         clientMock
-            .Setup(c => c.CreateEventAsync(DefaultCalendarId, "Cita: Juan Perez", It.IsAny<string?>(), start, end, DefaultTimeZone))
+            .Setup(c => c.CreateEventAsync(DefaultCalendarId, "Cita: Juan Perez | Teléfono Seguimiento: 5551112222", It.IsAny<string?>(), start, end, DefaultTimeZone))
             .ReturnsAsync(new CalendarEventInfo(
                 EventId: "evt123",
                 CalendarId: DefaultCalendarId,
@@ -230,6 +260,7 @@ public sealed class CalendarServiceTests
         {
             Name = "Juan Perez",
             Phone = "5550000000",
+            FollowUpPhone = "5551112222",
             StartTime = start.ToString("O"),
             EndTime = end.ToString("O"),
             TimeZone = null
@@ -238,7 +269,7 @@ public sealed class CalendarServiceTests
         var result = await sut.CreateEventAsync(req);
 
         Assert.Equal("evt123", result.EventId);
-        clientMock.Verify(c => c.CreateEventAsync(DefaultCalendarId, "Cita: Juan Perez", It.IsAny<string?>(), start, end, DefaultTimeZone), Times.Once);
+        clientMock.Verify(c => c.CreateEventAsync(DefaultCalendarId, "Cita: Juan Perez | Teléfono Seguimiento: 5551112222", It.IsAny<string?>(), start, end, DefaultTimeZone), Times.Once);
     }
 
     [Fact]

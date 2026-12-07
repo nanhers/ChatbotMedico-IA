@@ -175,6 +175,7 @@ public sealed class CalendarService : ICalendarService
 
         string name = request.Name?.Trim() ?? string.Empty;
         string phone = request.Phone?.Trim() ?? string.Empty;
+        string followUpPhone = request.FollowUpPhone?.Trim() ?? string.Empty;
 
         summary = string.Empty;
         description = string.Empty;
@@ -188,6 +189,9 @@ public sealed class CalendarService : ICalendarService
 
         if (string.IsNullOrWhiteSpace(phone))
             errors["phone"] = ["phone es obligatorio."];
+
+        if (string.IsNullOrWhiteSpace(followUpPhone))
+            errors["follow_up_phone"] = ["follow_up_phone es obligatorio."];
 
         if (string.IsNullOrWhiteSpace(request.StartTime) || !DateTimeOffset.TryParse(request.StartTime, out start))
             errors["start_time"] = ["start_time es obligatorio y debe ser una fecha válida (ISO-8601)."];
@@ -203,12 +207,13 @@ public sealed class CalendarService : ICalendarService
 
         if (errors.Count == 0)
         {
-            summary = $"Cita: {name}";
+            summary = $"Cita: {name} | Teléfono Seguimiento: {followUpPhone}";
 
             string nl = Environment.NewLine;
             description = "[DATOS DEL PACIENTE]" + nl +
                           $"- Nombre: {name}" + nl +
-                          $"- Teléfono: {phone}" + nl +
+                          $"- Teléfono con el que agendó: {phone}" + nl +
+                          $"- Teléfono de seguimiento: {followUpPhone}" + nl +
                           "- Origen: WhatsApp Bot";
         }
 

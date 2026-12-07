@@ -28,6 +28,7 @@ public sealed class SqlServerSedesRepository : ISedesRepository
 
             string sql = $@"
 SELECT TOP (1)
+    Id,
     Name,
     Address,
     GoogleMapsUrl
@@ -39,6 +40,10 @@ ORDER BY IsPrimary DESC, Id ASC;";
 
             if (!await reader.ReadAsync(ct))
                 return null;
+
+            int id = reader.IsDBNull(reader.GetOrdinal("Id"))
+                ? 0
+                : reader.GetInt32(reader.GetOrdinal("Id"));
 
             string name = reader.IsDBNull(reader.GetOrdinal("Name"))
                 ? string.Empty
@@ -54,6 +59,7 @@ ORDER BY IsPrimary DESC, Id ASC;";
 
             return new SedeDto
             {
+                Id = id,
                 Name = name ?? string.Empty,
                 Address = address ?? string.Empty,
                 GoogleMapsUrl = googleMapsUrl

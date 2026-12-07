@@ -57,7 +57,18 @@ else
 {
     builder.Services.AddScoped<ChatbotMedico.Repository.Interfaces.ISedesRepository, ChatbotMedico.Repository.FirestoreSedesRepository>();
 }
-builder.Services.AddScoped<ChatbotMedico.Services.Interfaces.ICatalogToolService, ChatbotMedico.Services.CatalogToolService>();
+
+// Catálogos (Médicos)
+var medicosProvider = builder.Configuration["Repository:MedicosProvider"] ?? sedesProvider;
+if (string.Equals(medicosProvider, "SqlServer", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<ChatbotMedico.Repository.Interfaces.IMedicosRepository, ChatbotMedico.Repository.SqlServerMedicosRepository>();
+}
+else
+{
+    builder.Services.AddScoped<ChatbotMedico.Repository.Interfaces.IMedicosRepository, ChatbotMedico.Repository.FirestoreMedicosRepository>();
+}
+
 
 // Task Dispatcher
 var useTaskDispatcherMock = builder.Configuration.GetValue<bool>("Mocks:UseTaskDispatcherMock");

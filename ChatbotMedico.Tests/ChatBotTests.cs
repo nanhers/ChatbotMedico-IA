@@ -6,6 +6,7 @@ using ChatbotMedico.Client.MessageClient.Interfaces;
 using ChatbotMedico.DTOs.AI;
 using ChatbotMedico.DTOs.Calendar;
 using ChatbotMedico.DTOs.LLM;
+using ChatbotMedico.DTOs.Messaging;
 using ChatbotMedico.Services.Interfaces;
 using ChatbotMedico.Tests.TestDoubles;
 using Microsoft.Extensions.Logging;
@@ -47,6 +48,20 @@ public sealed class ChatBotTests
             ]
         };
 
+    private static LlmResponseDto GetOfficialFaqToolCallResponse()
+        => new LlmResponseDto
+        {
+            Provider = "fake",
+            ToolCalls =
+            [
+                new LlmToolCallDto
+                {
+                    Name = "get_official_faq",
+                    ArgumentsJson = "{}"
+                }
+            ]
+        };
+
     private static CreateCalendarEventResponseDto CalendarOk(string eventId, string startTime, string endTime)
         => new CreateCalendarEventResponseDto
         {
@@ -59,6 +74,301 @@ public sealed class ChatBotTests
     // ---------------------------------------------------------------
     // InterpretAndScheduleAsync
     // ---------------------------------------------------------------
+
+    [Fact]
+    public async Task InterpretAndScheduleAsync_WhenGetOfficialFaqToolCallAndToolOk_PersistsSystemCatalogAndRetries()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
+        var logger = Mock.Of<ILogger<ChatBot>>();
+
+        // 1) Primer LLM call pide el tool get_official_faq
+        // 2) Segundo LLM call (reintento) responde con reply_message
+        llm.SetupSequence(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GetOfficialFaqToolCallResponse())
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = "{\"message\":\"OK FAQ\"}" }
+                ]
+            });
+
+        var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
+
+        var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistoryService.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        ChatHistoryMessageDto? appendedSystem = null;
+        chatHistoryService.Setup(x => x.AppendAsync(
+                It.IsAny<string>(),
+                It.Is<ChatHistoryMessageDto>(m => m.Role == "system"),
+                It.IsAny<CancellationToken>()))
+            .Callback<string, ChatHistoryMessageDto, CancellationToken>((_, m, _) => appendedSystem = m)
+            .Returns(Task.CompletedTask);
+
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Strict);
+        sedesRepository.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatbotMedico.DTOs.Sedes.SedeDto
+            {
+                Id = 1,
+                Name = "Sede A",
+                Address = "Addr",
+                GoogleMapsUrl = "https://maps.example"
+            });
+
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Strict);
+        medicosRepository.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatbotMedico.DTOs.Medicos.MedicoDto
+            {
+                Id = 10,
+                SedeId = 1,
+                Nombre = "Dra X",
+                Especialidad = "Endocrino",
+                DescripcionHorario = "L-V",
+                MetodosPago = "Efectivo",
+                DescripcionConsultorio = "Cons"
+            });
+
+        var sut = new ChatBot(
+            llm.Object,
+            calendar.Object,
+            messageClient.Object,
+            chatHistoryService.Object,
+            new AlwaysValidWebhookSignatureValidator(),
+            sedesRepository.Object,
+            medicosRepository.Object,
+            logger);
+
+        var req = new AiInterpretRequestDto { PhoneNumber = "user1", Text = "¿Dónde está el consultorio?" };
+        AiToolActionResultDto result = await sut.InterpretAndScheduleAsync(req, CancellationToken.None);
+
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal("OK FAQ", result.ReplyMessage);
+
+        // Persistió el catálogo como system y con el tag raíz esperado
+        Assert.NotNull(appendedSystem);
+        Assert.StartsWith("<official_faq_catalog", appendedSystem!.Text);
+
+        // Se llamó dos veces al LLM (tool + reintento)
+        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task InterpretAndScheduleAsync_WhenGetOfficialFaqToolCallAndToolFails_ReturnsContingencyAndDoesNotPersist()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
+        var logger = Mock.Of<ILogger<ChatBot>>();
+
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GetOfficialFaqToolCallResponse());
+
+        var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
+
+        var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistoryService.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        // No debe persistir nada en caso FAIL
+        chatHistoryService.Setup(x => x.AppendAsync(It.IsAny<string>(), It.IsAny<ChatHistoryMessageDto>(), It.IsAny<CancellationToken>()))
+            .Throws(new Exception("Append no esperado"));
+
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Strict);
+        sedesRepository.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Exception("repo fail"));
+
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Strict);
+        medicosRepository.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Exception("repo fail"));
+
+        var sut = new ChatBot(
+            llm.Object,
+            calendar.Object,
+            messageClient.Object,
+            chatHistoryService.Object,
+            new AlwaysValidWebhookSignatureValidator(),
+            sedesRepository.Object,
+            medicosRepository.Object,
+            logger);
+
+        var req = new AiInterpretRequestDto { PhoneNumber = "user1", Text = "¿Dónde está el consultorio?" };
+        AiToolActionResultDto result = await sut.InterpretAndScheduleAsync(req, CancellationToken.None);
+
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal("En este momento no tengo disponible esa información. Por favor, intenta nuevamente más tarde.", result.ReplyMessage);
+
+        // No hay reintento
+        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("¿Cuál es el horario de consulta?", "L-V")]
+    [InlineData("¿Cuáles son los métodos de pago?", "Efectivo")]
+    [InlineData("¿Cuál es la especialidad?", "Endocrino")]
+    [InlineData("¿Cuál es el nombre de la doctora?", "Dra X")]
+    [InlineData("¿Dónde está la sede?", "https://maps.example")]
+    [InlineData("¿Dónde es la consulta?", "Cons")]
+    public async Task InterpretAndScheduleAsync_WhenGetOfficialFaqToolCallAndToolOk_RetriesAndReturnsReplyMessage_ForSupportedFaqTopics(string userText, string expectedSnippet)
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
+        var logger = Mock.Of<ILogger<ChatBot>>();
+
+        llm.SetupSequence(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(GetOfficialFaqToolCallResponse())
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = $"{{\"message\":\"INFO: {expectedSnippet}\"}}" }
+                ]
+            });
+
+        var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
+
+        var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistoryService.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        ChatHistoryMessageDto? appendedSystem = null;
+        chatHistoryService.Setup(x => x.AppendAsync(
+                It.IsAny<string>(),
+                It.Is<ChatHistoryMessageDto>(m => m.Role == "system"),
+                It.IsAny<CancellationToken>()))
+            .Callback<string, ChatHistoryMessageDto, CancellationToken>((_, m, _) => appendedSystem = m)
+            .Returns(Task.CompletedTask);
+
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Strict);
+        sedesRepository.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatbotMedico.DTOs.Sedes.SedeDto
+            {
+                Id = 1,
+                Name = "Sede A",
+                Address = "Addr",
+                GoogleMapsUrl = "https://maps.example"
+            });
+
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Strict);
+        medicosRepository.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatbotMedico.DTOs.Medicos.MedicoDto
+            {
+                Id = 10,
+                SedeId = 1,
+                Nombre = "Dra X",
+                Especialidad = "Endocrino",
+                DescripcionHorario = "L-V",
+                MetodosPago = "Efectivo",
+                DescripcionConsultorio = "Cons"
+            });
+
+        var sut = new ChatBot(
+            llm.Object,
+            calendar.Object,
+            messageClient.Object,
+            chatHistoryService.Object,
+            new AlwaysValidWebhookSignatureValidator(),
+            sedesRepository.Object,
+            medicosRepository.Object,
+            logger);
+
+        AiToolActionResultDto result = await sut.InterpretAndScheduleAsync(new AiInterpretRequestDto { PhoneNumber = "user1", Text = userText }, CancellationToken.None);
+
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Contains(expectedSnippet, result.ReplyMessage);
+
+        Assert.NotNull(appendedSystem);
+        Assert.StartsWith("<official_faq_catalog", appendedSystem!.Text);
+
+        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task InterpretAndScheduleAsync_WhenFaqTopicNotRecognized_RespondsWithExactSpecMessage()
+    {
+        const string expected = "Disculpa, por ahora solo puedo ayudarte a agendar, cancelar o reprogramar una cita, y responder consultas sobre horario, consultorio, ubicación/sedes, doctora, especialidad y métodos de pago. ¿En qué te puedo apoyar?";
+
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
+        var logger = Mock.Of<ILogger<ChatBot>>();
+
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = $"{{\"message\":\"{expected}\"}}" }
+                ]
+            });
+
+        var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
+        var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(
+            llm.Object,
+            calendar.Object,
+            messageClient.Object,
+            chatHistoryService.Object,
+            new AlwaysValidWebhookSignatureValidator(),
+            sedesRepository.Object,
+            medicosRepository.Object,
+            logger);
+
+        AiToolActionResultDto result = await sut.InterpretAndScheduleAsync(new AiInterpretRequestDto { PhoneNumber = "user1", Text = "¿Me puedes decir el clima de hoy?" }, CancellationToken.None);
+
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal(expected, result.ReplyMessage);
+    }
+
+    [Fact]
+    public async Task InterpretAndScheduleAsync_WhenHistoryHasSystemMessage_IncludesSystemRoleInLlmRequest()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
+        var logger = Mock.Of<ILogger<ChatBot>>();
+
+        LlmRequestDto? captured = null;
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .Callback<LlmRequestDto, CancellationToken>((r, _) => captured = r)
+            .ReturnsAsync(new LlmResponseDto { Provider = "fake", ToolCalls = [] });
+
+        var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
+
+        var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistoryService.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto
+            {
+                Messages =
+                [
+                    new ChatHistoryMessageDto { Role = "system", Text = "<official_faq_catalog version=\"v1\" generated_at=\"2026-12-06\"></official_faq_catalog>" },
+                    new ChatHistoryMessageDto { Role = "user", Text = "hola" },
+                ]
+            });
+
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(
+            llm.Object,
+            calendar.Object,
+            messageClient.Object,
+            chatHistoryService.Object,
+            new AlwaysValidWebhookSignatureValidator(),
+            sedesRepository.Object,
+            medicosRepository.Object,
+            logger);
+
+        await sut.InterpretAndScheduleAsync(new AiInterpretRequestDto { PhoneNumber = "user1", Text = "hola" }, CancellationToken.None);
+
+        Assert.NotNull(captured);
+        Assert.Contains(captured!.Messages, m => m.Role == "system" && m.Content.Contains("official_faq_catalog"));
+    }
 
     [Fact]
     public async Task InterpretAndScheduleAsync_WhenLlmFails_PropagatesMessageAsInvalidOperationException()
@@ -75,7 +385,10 @@ public sealed class ChatBotTests
         var signatureValidator = new Mock<ChatbotMedico.Services.Interfaces.IWebhookSignatureValidator>(MockBehavior.Strict);
         signatureValidator.Setup(x => x.IsValid(It.IsAny<byte[]>(), It.IsAny<string?>())).Returns(true);
 
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, sedesRepository.Object, medicosRepository.Object, logger);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             sut.InterpretAndScheduleAsync(new AiInterpretRequestDto
@@ -102,7 +415,10 @@ public sealed class ChatBotTests
         var signatureValidator = new Mock<ChatbotMedico.Services.Interfaces.IWebhookSignatureValidator>(MockBehavior.Strict);
         signatureValidator.Setup(x => x.IsValid(It.IsAny<byte[]>(), It.IsAny<string?>())).Returns(true);
 
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, sedesRepository.Object, medicosRepository.Object,  logger);
 
         AiToolActionResultDto result = await sut.InterpretAndScheduleAsync(new AiInterpretRequestDto
         {
@@ -150,7 +466,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object,  logger);
 
         var result = await sut.InterpretAndScheduleAsync(new AiInterpretRequestDto
         {
@@ -166,7 +485,7 @@ public sealed class ChatBotTests
     [Fact]
     public async Task InterpretAndScheduleAsync_WhenCalendarThrowsScheduleConflictException_ReturnsSpecificReplyMessage()
     {
-        const string expected = "Lo siento, ese horario ya está ocupado en nuestra agenda. 📅 Para poder ayudarte, ¿qué otra hora o día te quedaría bien? Dime una nueva opción y reviso de inmediato si tenemos el espacio libre para ti.";
+        const string expected = "Lo siento, ese horario ya está ocupado en nuestra agenda. 📅 Para poder ayudarte, ¿qué otra hora o día te quedaría bien? Dime una nueva opción e intentamos agendarla de inmediato.";
 
         var llm = new Mock<ILlmClient>(MockBehavior.Strict);
         var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
@@ -191,7 +510,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object,  logger);
 
         AiToolActionResultDto result = await sut.InterpretAndScheduleAsync(new AiInterpretRequestDto
         {
@@ -240,7 +562,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object,  logger);
 
         var result = await sut.InterpretAndScheduleAsync(new AiInterpretRequestDto
         {
@@ -266,7 +591,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object, logger);
 
         byte[] rawBody = ToRawBody("[]");
         int processed = await sut.ProcessWhatsAppWebhookAsync(rawBody, CancellationToken.None);
@@ -285,7 +613,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object,  logger);
 
         byte[] rawBody = ToRawBody("esto no es json");
         int processed = await sut.ProcessWhatsAppWebhookAsync(rawBody, CancellationToken.None);
@@ -304,7 +635,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object, logger);
 
         int processed = await sut.ProcessWhatsAppWebhookAsync(Array.Empty<byte>(), CancellationToken.None);
 
@@ -322,7 +656,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object, logger);
 
         byte[] rawBody = ToRawBody("{}");
         int processed = await sut.ProcessWhatsAppWebhookAsync(rawBody, CancellationToken.None);
@@ -341,7 +678,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object, logger);
 
         byte[] rawBody = BuildWebhookPayloadWithMessagesJson("{\"from\":\"user1\",\"type\":\"image\"}");
         int processed = await sut.ProcessWhatsAppWebhookAsync(rawBody, CancellationToken.None);
@@ -360,7 +700,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object, logger);
 
         byte[] rawBody = BuildWebhookPayloadWithMessagesJson("{\"from\":\"user1\",\"type\":\"text\"}");
         int processed = await sut.ProcessWhatsAppWebhookAsync(rawBody, CancellationToken.None);
@@ -381,7 +724,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object, logger);
 
         byte[] rawBody = BuildWebhookPayload(body);
         int processed = await sut.ProcessWhatsAppWebhookAsync(rawBody, CancellationToken.None);
@@ -414,7 +760,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object, logger);
 
         byte[] rawBody = BuildWebhookPayload("Hola quiero una cita para el 16 de octubre del 2026 a las 10:00 am en el calendario fake-calendar@invalid");
         int processed = await sut.ProcessWhatsAppWebhookAsync(rawBody, CancellationToken.None);
@@ -449,7 +798,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object, logger);
 
         byte[] rawBody = BuildWebhookPayload(
             "Mensaje 1",
@@ -484,7 +836,10 @@ public sealed class ChatBotTests
 
         var messageClient = new Mock<IMessageClient>(MockBehavior.Strict);
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object, logger);
 
         byte[] rawBody = BuildWebhookPayload(
             "Mensaje que truena",
@@ -515,7 +870,10 @@ public sealed class ChatBotTests
         var signatureValidator = new Mock<IWebhookSignatureValidator>(MockBehavior.Strict);
         signatureValidator.Setup(x => x.IsValid(It.IsAny<byte[]>(), It.IsAny<string?>())).Returns(false);
 
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, sedesRepository.Object, medicosRepository.Object, logger);
 
         byte[] rawBody = BuildWebhookPayload("Hola quiero una cita");
         bool ok = await sut.ProcessWhatsAppWebhookAsync(rawBody, "sha256=firma-invalida", CancellationToken.None);
@@ -540,7 +898,10 @@ public sealed class ChatBotTests
         var signatureValidator = new Mock<IWebhookSignatureValidator>(MockBehavior.Strict);
         signatureValidator.Setup(x => x.IsValid(It.IsAny<byte[]>(), It.IsAny<string?>())).Returns(true);
 
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, sedesRepository.Object, medicosRepository.Object, logger);
 
         byte[] rawBody = ToRawBody("esto no es json");
         bool ok = await sut.ProcessWhatsAppWebhookAsync(rawBody, "sha256=firma-valida", CancellationToken.None);
@@ -573,7 +934,10 @@ public sealed class ChatBotTests
         var signatureValidator = new Mock<IWebhookSignatureValidator>(MockBehavior.Strict);
         signatureValidator.Setup(x => x.IsValid(It.IsAny<byte[]>(), It.IsAny<string?>())).Returns(true);
 
-        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, Mock.Of<ICatalogToolService>(), logger);
+        var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
+
+        var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, sedesRepository.Object, medicosRepository.Object, logger);
 
         byte[] rawBody = BuildWebhookPayload("Hola quiero una cita para el 16 de octubre del 2026 a las 10:00 am");
         bool ok = await sut.ProcessWhatsAppWebhookAsync(rawBody, "sha256=firma-valida", CancellationToken.None);

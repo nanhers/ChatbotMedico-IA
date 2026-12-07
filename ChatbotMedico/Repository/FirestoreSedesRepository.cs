@@ -33,6 +33,8 @@ public sealed class FirestoreSedesRepository : ISedesRepository
         // Si falta alguno, devolvemos string.Empty; el manejo de error global debe ser genérico.
         var sede = new SedeDto
         {
+            // Firestore no tiene Id en el MVP actual; usar 0 como default.
+            Id = 0,
             Name = doc.ContainsField("name") ? (doc.GetValue<string>("name") ?? string.Empty) : string.Empty,
             Address = doc.ContainsField("address") ? (doc.GetValue<string>("address") ?? string.Empty) : string.Empty,
             GoogleMapsUrl = doc.ContainsField("googleMapsUrl") ? doc.GetValue<string>("googleMapsUrl") : null

@@ -176,6 +176,7 @@ public sealed class CalendarService : ICalendarService
         string name = request.Name?.Trim() ?? string.Empty;
         string phone = request.Phone?.Trim() ?? string.Empty;
         string followUpPhone = request.FollowUpPhone?.Trim() ?? string.Empty;
+        string dateOfBirth = request.DateOfBirth?.Trim() ?? string.Empty;
 
         summary = string.Empty;
         description = string.Empty;
@@ -192,6 +193,11 @@ public sealed class CalendarService : ICalendarService
 
         if (string.IsNullOrWhiteSpace(followUpPhone))
             errors["follow_up_phone"] = ["follow_up_phone es obligatorio."];
+
+        if (string.IsNullOrWhiteSpace(dateOfBirth))
+            errors["date_of_birth"] = ["date_of_birth es obligatorio."];
+        else if (!DateOnly.TryParseExact(dateOfBirth, "yyyy-MM-dd", out _))
+            errors["date_of_birth"] = ["date_of_birth debe tener formato yyyy-MM-dd."];
 
         if (string.IsNullOrWhiteSpace(request.StartTime) || !DateTimeOffset.TryParse(request.StartTime, out start))
             errors["start_time"] = ["start_time es obligatorio y debe ser una fecha válida (ISO-8601)."];
@@ -214,6 +220,7 @@ public sealed class CalendarService : ICalendarService
                           $"- Nombre: {name}" + nl +
                           $"- Teléfono con el que agendó: {phone}" + nl +
                           $"- Teléfono de seguimiento: {followUpPhone}" + nl +
+                          $"- Fecha de nacimiento: {dateOfBirth}" + nl +
                           "- Origen: WhatsApp Bot";
         }
 

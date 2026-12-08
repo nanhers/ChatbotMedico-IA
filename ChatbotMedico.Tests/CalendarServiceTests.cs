@@ -63,6 +63,7 @@ public sealed class CalendarServiceTests
             Name = "Juan Perez",
             Phone = "5550000000",
             FollowUpPhone = "5551112222",
+            DateOfBirth = "1990-01-01",
             StartTime = start.ToString("O"),
             EndTime = end.ToString("O"),
             TimeZone = " "
@@ -85,6 +86,7 @@ public sealed class CalendarServiceTests
             Name = "Juan Perez",
             Phone = "5550000000",
             FollowUpPhone = "5551112222",
+            DateOfBirth = "1990-01-01",
             StartTime = "2026-10-09T10:00:00-06:00",
             EndTime = "2026-10-09T10:00:00-06:00",
             TimeZone = null
@@ -136,6 +138,7 @@ public sealed class CalendarServiceTests
             Name = "Juan Perez",
             Phone = "5550000000",
             FollowUpPhone = "5551112222",
+            DateOfBirth = "1990-01-01",
             StartTime = start.ToString("O"),
             EndTime = end.ToString("O"),
             TimeZone = null
@@ -178,6 +181,7 @@ public sealed class CalendarServiceTests
             Name = "Juan Perez",
             Phone = "5550000000",
             FollowUpPhone = "5551112222",
+            DateOfBirth = "1990-01-01",
             StartTime = start.ToString("O"),
             EndTime = end.ToString("O"),
             TimeZone = null
@@ -221,6 +225,7 @@ public sealed class CalendarServiceTests
             Name = "Juan Perez",
             Phone = "5550000000",
             FollowUpPhone = "5551112222",
+            DateOfBirth = "1990-01-01",
             StartTime = start.ToString("O"),
             EndTime = end.ToString("O"),
             TimeZone = null
@@ -261,6 +266,7 @@ public sealed class CalendarServiceTests
             Name = "Juan Perez",
             Phone = "5550000000",
             FollowUpPhone = "5551112222",
+            DateOfBirth = "1990-01-01",
             StartTime = start.ToString("O"),
             EndTime = end.ToString("O"),
             TimeZone = null

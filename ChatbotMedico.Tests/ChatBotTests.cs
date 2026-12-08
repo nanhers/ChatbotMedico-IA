@@ -34,7 +34,11 @@ public sealed class ChatBotTests
         return ToRawBody(json);
     }
 
-    private static LlmResponseDto ToolCallResponse(string name = "Juan Perez", string startTime = "2026-10-16T10:00:00-06:00")
+    private static LlmResponseDto ToolCallResponse(
+        string name = "Juan Perez",
+        string startTime = "2026-10-16T10:00:00-06:00",
+        string followUpPhone = "5551112222",
+        string dateOfBirth = "1990-01-01")
         => new LlmResponseDto
         {
             Provider = "fake",
@@ -43,7 +47,7 @@ public sealed class ChatBotTests
                 new LlmToolCallDto
                 {
                     Name = "schedule_appointment",
-                    ArgumentsJson = $"{{\"name\":\"{name}\",\"startTime\":\"{startTime}\"}}"
+                    ArgumentsJson = $"{{\"name\":\"{name}\",\"startTime\":\"{startTime}\",\"followUpPhone\":\"{followUpPhone}\",\"dateOfBirth\":\"{dateOfBirth}\"}}"
                 }
             ]
         };
@@ -445,7 +449,7 @@ public sealed class ChatBotTests
                     new LlmToolCallDto
                     {
                         Name = "schedule_appointment",
-                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2026-10-16T10:00:00-06:00\"}"
+                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"5551112222\",\"dateOfBirth\":\"1990-01-01\"}"
                     }
                 ]
             });
@@ -454,6 +458,7 @@ public sealed class ChatBotTests
                 r.Name == "Juan Perez" &&
                 r.Phone == "1" &&
                 string.IsNullOrWhiteSpace(r.TimeZone) &&
+                !string.IsNullOrWhiteSpace(r.DateOfBirth) &&
                 r.StartTime.StartsWith("2026-10-16T10:00:00") &&
                 r.EndTime.StartsWith("2026-10-16T10:45:00"))))
             .ReturnsAsync(new CreateCalendarEventResponseDto
@@ -500,7 +505,7 @@ public sealed class ChatBotTests
                     new LlmToolCallDto
                     {
                         Name = "schedule_appointment",
-                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2026-10-16T10:00:00-06:00\"}"
+                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"5551112222\",\"dateOfBirth\":\"1990-01-01\"}"
                     }
                 ]
             });
@@ -542,7 +547,7 @@ public sealed class ChatBotTests
                     new LlmToolCallDto
                     {
                         Name = "schedule_appointment",
-                        ArgumentsJson = "{\"startTime\":\"2026-10-25T10:00:00-06:00\",\"name\":\"Juan Perez\"}"
+                        ArgumentsJson = "{\"startTime\":\"2026-10-25T10:00:00-06:00\",\"name\":\"Juan Perez\",\"followUpPhone\":\"5551112222\",\"dateOfBirth\":\"1990-01-01\"}"
                     }
                 ]
             });
@@ -550,6 +555,7 @@ public sealed class ChatBotTests
         calendar.Setup(x => x.CreateEventAsync(It.Is<CreateCalendarEventRequestDto>(r =>
                 r.Name == "Juan Perez" &&
                 string.IsNullOrWhiteSpace(r.TimeZone) &&
+                !string.IsNullOrWhiteSpace(r.DateOfBirth) &&
                 r.StartTime.StartsWith("2026-10-25T10:00:00") &&
                 r.EndTime.StartsWith("2026-10-25T10:45:00"))))
             .ReturnsAsync(new CreateCalendarEventResponseDto
@@ -751,6 +757,7 @@ public sealed class ChatBotTests
                 r.Name == "Juan Perez" &&
                 r.Phone == "" &&
                 string.IsNullOrWhiteSpace(r.TimeZone) &&
+                !string.IsNullOrWhiteSpace(r.DateOfBirth) &&
                 r.StartTime.StartsWith("2026-10-16T10:00:00") &&
                 r.EndTime.StartsWith("2026-10-16T10:45:00"))))
             .ReturnsAsync(CalendarOk(

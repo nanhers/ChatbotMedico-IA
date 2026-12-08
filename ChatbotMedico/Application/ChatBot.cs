@@ -358,7 +358,7 @@ public class ChatBot
                             "              * Paciente: [name]\n" +
                             "              * Fecha y hora: [fecha y hora legible]\n" +
                             "              * Teléfono de seguimiento: [followUpPhone]\n" +
-                            "              * Fecha de nacimiento: [dateOfBirth]\n" +
+                            "              * Fecha de nacimiento: [dateOfBirth en lenguaje natural]\n" +
                             "              Y cerrar preguntando explícitamente: \"¿Confirmas que estos datos son correctos para agendar tu cita?\"\n" +
                             "            - PASO C (Ejecución): SOLO puedes llamar a schedule_appointment si se cumplen TODAS estas condiciones al mismo tiempo:\n" +
                             "              (i) El último mensaje tuyo (assistant) en el historial ya contiene el resumen completo con los 4 datos (Paciente, Fecha/hora, Teléfono de seguimiento y Fecha de nacimiento) y la pregunta de confirmación.\n" +
@@ -780,9 +780,10 @@ public class ChatBot
             ? string.Empty
             : args.FollowUpPhone.Trim();
 
-        string dateOfBirth = string.IsNullOrWhiteSpace(args.DateOfBirth)
-            ? string.Empty
-            : args.DateOfBirth.Trim();
+        string rawDob = args.DateOfBirth?.Trim() ?? string.Empty;
+        string dateOfBirth = DateOnly.TryParseExact(rawDob, "yyyy-MM-dd", out DateOnly dob)
+            ? dob.ToString("dd/MM/yyyy")
+            : rawDob;
 
         return
             $"¡Listo, *{name}*! Tu cita con la *Dra. Geraldine Villanueva* ha quedado agendada con éxito. ✅\n\n" +

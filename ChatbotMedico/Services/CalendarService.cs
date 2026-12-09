@@ -164,6 +164,27 @@ public sealed class CalendarService : ICalendarService
         }
     }
 
+    private static string NormalizeConsultationTypeOrEmpty(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
+
+        string normalized = raw.Trim();
+
+        // Normalización robusta (acepta lenguaje natural)
+        string lowered = normalized.ToLowerInvariant();
+        lowered = lowered.Replace("á", "a").Replace("é", "e").Replace("í", "i").Replace("ó", "o").Replace("ú", "u");
+
+        // SUBS / subsecuente / seguimiento
+        if (lowered.Contains("subs") || lowered.Contains("subsecu") || lowered.Contains("seguim"))
+            return "SUBS";
+
+        // Primera visita / primera vez
+        if (lowered.Contains("primera") || lowered.Contains("primer") || lowered.Contains("1ra"))
+            return "Primera Visita";
+
+        return string.Empty;
+    }
+
     private static Dictionary<string, string[]> ValidateCreateRequest(
         CreateCalendarEventRequestDto request,
         out string summary,
@@ -176,6 +197,7 @@ public sealed class CalendarService : ICalendarService
         string name = request.Name?.Trim() ?? string.Empty;
         string phone = request.Phone?.Trim() ?? string.Empty;
         string followUpPhone = request.FollowUpPhone?.Trim() ?? string.Empty;
+        string consultationTypeRaw = request.ConsultationType?.Trim() ?? string.Empty;
         string dateOfBirth = request.DateOfBirth?.Trim() ?? string.Empty;
 
         summary = string.Empty;
@@ -193,6 +215,9 @@ public sealed class CalendarService : ICalendarService
 
         if (string.IsNullOrWhiteSpace(followUpPhone))
             errors["follow_up_phone"] = ["follow_up_phone es obligatorio."];
+
+        if (string.IsNullOrWhiteSpace(consultationTypeRaw))
+            errors["consultation_type"] = ["consultation_type es obligatorio."];
 
         if (string.IsNullOrWhiteSpace(dateOfBirth))
             errors["date_of_birth"] = ["date_of_birth es obligatorio."];
@@ -213,13 +238,21 @@ public sealed class CalendarService : ICalendarService
 
         if (errors.Count == 0)
         {
-            summary = $"Cita: {name} | Teléfono Seguimiento: {followUpPhone}";
+            string consultationType = NormalizeConsultationTypeOrEmpty(consultationTypeRaw);
+            if (string.IsNullOrWhiteSpace(consultationType))
+            {
+                errors["consultation_type"] = ["consultation_type debe ser SUBS o Primera Visita."];
+                return errors;
+            }
+
+            summary = $"Cita: {name} | Teléfono Seguimiento: {followUpPhone} | Tipo de Consulta: {consultationType}";
 
             string nl = Environment.NewLine;
             description = "[DATOS DEL PACIENTE]" + nl +
                           $"- Nombre: {name}" + nl +
                           $"- Teléfono con el que agendó: {phone}" + nl +
                           $"- Teléfono de seguimiento: {followUpPhone}" + nl +
+                          $"- Tipo de consulta: {consultationType}" + nl +
                           $"- Fecha de nacimiento: {dateOfBirth}" + nl +
                           "- Origen: WhatsApp Bot";
         }

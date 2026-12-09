@@ -28,6 +28,7 @@ public sealed class ChatbotWhatsAppTests
         string name = "Juan Perez",
         string startTime = "2026-10-16T10:00:00-06:00",
         string followUpPhone = "5551112222",
+        string consultationType = "SUBS",
         string dateOfBirth = "1990-01-01")
         => new LlmResponseDto
         {
@@ -37,7 +38,7 @@ public sealed class ChatbotWhatsAppTests
                 new LlmToolCallDto
                 {
                     Name = "schedule_appointment",
-                    ArgumentsJson = $"{{\"name\":\"{name}\",\"startTime\":\"{startTime}\",\"followUpPhone\":\"{followUpPhone}\",\"dateOfBirth\":\"{dateOfBirth}\"}}"
+                    ArgumentsJson = $"{{\"name\":\"{name}\",\"startTime\":\"{startTime}\",\"followUpPhone\":\"{followUpPhone}\",\"consultationType\":\"{consultationType}\",\"dateOfBirth\":\"{dateOfBirth}\"}}"
                 }
             ]
         };
@@ -76,6 +77,7 @@ public sealed class ChatbotWhatsAppTests
             "📅 *Fecha:* 16/10/2026\n" +
             "⏰ *Hora:* 10:00\n" +
             "📞 *Teléfono de seguimiento:* 5551112222\n" +
+            "🩺 *Tipo de consulta:* SUBS\n" +
             "🎂 *Fecha de nacimiento:* 1990-01-01\n" +
             "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n\n" +
             "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";
@@ -189,6 +191,7 @@ public sealed class ChatbotWhatsAppTests
             "📅 *Fecha:* 16/10/2026\n" +
             "⏰ *Hora:* 10:00\n" +
             "📞 *Teléfono de seguimiento:* 5551112222\n" +
+            "🩺 *Tipo de consulta:* SUBS\n" +
             "🎂 *Fecha de nacimiento:* 1990-01-01\n" +
             "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n\n" +
             "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";
@@ -237,6 +240,7 @@ public sealed class ChatbotWhatsAppTests
             "📅 *Fecha:* 16/10/2026\n" +
             "⏰ *Hora:* 10:00\n" +
             "📞 *Teléfono de seguimiento:* 5551112222\n" +
+            "🩺 *Tipo de consulta:* SUBS\n" +
             "🎂 *Fecha de nacimiento:* 1990-01-01\n" +
             "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n\n" +
             "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";

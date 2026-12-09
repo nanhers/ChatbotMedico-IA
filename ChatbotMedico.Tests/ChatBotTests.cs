@@ -38,6 +38,7 @@ public sealed class ChatBotTests
         string name = "Juan Perez",
         string startTime = "2026-10-16T10:00:00-06:00",
         string followUpPhone = "5551112222",
+        string consultationType = "SUBS",
         string dateOfBirth = "1990-01-01")
         => new LlmResponseDto
         {
@@ -47,7 +48,7 @@ public sealed class ChatBotTests
                 new LlmToolCallDto
                 {
                     Name = "schedule_appointment",
-                    ArgumentsJson = $"{{\"name\":\"{name}\",\"startTime\":\"{startTime}\",\"followUpPhone\":\"{followUpPhone}\",\"dateOfBirth\":\"{dateOfBirth}\"}}"
+                    ArgumentsJson = $"{{\"name\":\"{name}\",\"startTime\":\"{startTime}\",\"followUpPhone\":\"{followUpPhone}\",\"consultationType\":\"{consultationType}\",\"dateOfBirth\":\"{dateOfBirth}\"}}"
                 }
             ]
         };
@@ -449,7 +450,7 @@ public sealed class ChatBotTests
                     new LlmToolCallDto
                     {
                         Name = "schedule_appointment",
-                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"5551112222\",\"dateOfBirth\":\"1990-01-01\"}"
+                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"5551112222\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
                     }
                 ]
             });
@@ -505,7 +506,7 @@ public sealed class ChatBotTests
                     new LlmToolCallDto
                     {
                         Name = "schedule_appointment",
-                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"5551112222\",\"dateOfBirth\":\"1990-01-01\"}"
+                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"5551112222\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
                     }
                 ]
             });
@@ -547,7 +548,7 @@ public sealed class ChatBotTests
                     new LlmToolCallDto
                     {
                         Name = "schedule_appointment",
-                        ArgumentsJson = "{\"startTime\":\"2026-10-25T10:00:00-06:00\",\"name\":\"Juan Perez\",\"followUpPhone\":\"5551112222\",\"dateOfBirth\":\"1990-01-01\"}"
+                        ArgumentsJson = "{\"startTime\":\"2026-10-25T10:00:00-06:00\",\"name\":\"Juan Perez\",\"followUpPhone\":\"5551112222\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
                     }
                 ]
             });

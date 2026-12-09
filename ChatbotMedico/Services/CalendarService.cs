@@ -198,6 +198,7 @@ public sealed class CalendarService : ICalendarService
         string phone = request.Phone?.Trim() ?? string.Empty;
         string followUpPhone = request.FollowUpPhone?.Trim() ?? string.Empty;
         string consultationTypeRaw = request.ConsultationType?.Trim() ?? string.Empty;
+        string consultationReason = request.ConsultationReason?.Trim() ?? string.Empty;
         string dateOfBirth = request.DateOfBirth?.Trim() ?? string.Empty;
 
         summary = string.Empty;
@@ -247,12 +248,23 @@ public sealed class CalendarService : ICalendarService
 
             summary = $"Cita: {name} | Teléfono Seguimiento: {followUpPhone} | Tipo de Consulta: {consultationType}";
 
+            // Regla: el motivo de consulta es obligatorio SI y SOLO SI es Primera Visita.
+            if (string.Equals(consultationType, "Primera Visita", StringComparison.OrdinalIgnoreCase)
+                && string.IsNullOrWhiteSpace(consultationReason))
+            {
+                errors["consultation_reason"] = ["consultation_reason es obligatorio cuando consultation_type es Primera Visita."];
+                return errors;
+            }
+
             string nl = Environment.NewLine;
             description = "[DATOS DEL PACIENTE]" + nl +
                           $"- Nombre: {name}" + nl +
                           $"- Teléfono con el que agendó: {phone}" + nl +
                           $"- Teléfono de seguimiento: {followUpPhone}" + nl +
                           $"- Tipo de consulta: {consultationType}" + nl +
+                          (string.Equals(consultationType, "Primera Visita", StringComparison.OrdinalIgnoreCase)
+                              ? $"- Motivo de la consulta: {consultationReason}" + nl
+                              : string.Empty) +
                           $"- Fecha de nacimiento: {dateOfBirth}" + nl +
                           "- Origen: WhatsApp Bot";
         }

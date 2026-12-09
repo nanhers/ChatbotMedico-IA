@@ -273,6 +273,7 @@ public sealed class CalendarServiceTests
             Phone = "5550000000",
             FollowUpPhone = "5551112222",
             ConsultationType = "SUBS",
+            ConsultationReason = null,
             DateOfBirth = "1990-01-01",
             StartTime = start.ToString("O"),
             EndTime = end.ToString("O"),
@@ -283,6 +284,85 @@ public sealed class CalendarServiceTests
 
         Assert.Equal("evt123", result.EventId);
         clientMock.Verify(c => c.CreateEventAsync(DefaultCalendarId, "Cita: Juan Perez | Teléfono Seguimiento: 5551112222 | Tipo de Consulta: SUBS", It.IsAny<string?>(), start, end, DefaultTimeZone), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateEventAsync_WhenFirstVisitWithoutConsultationReason_ThrowsValidationProblemException()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        var start = DateTimeOffset.Now.AddMinutes(5);
+        var end = start.AddMinutes(45);
+
+        var req = new CreateCalendarEventRequestDto
+        {
+            Name = "Juan Perez",
+            Phone = "5550000000",
+            FollowUpPhone = "5551112222",
+            ConsultationType = "Primera Visita",
+            ConsultationReason = " ",
+            DateOfBirth = "1990-01-01",
+            StartTime = start.ToString("O"),
+            EndTime = end.ToString("O"),
+            TimeZone = null
+        };
+
+        var ex = await Assert.ThrowsAsync<CalendarService.ValidationProblemException>(() => sut.CreateEventAsync(req));
+        Assert.True(ex.Errors.ContainsKey("consultation_reason"));
+
+        clientMock.Verify(c => c.ListEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.CreateEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateEventAsync_WhenFirstVisitWithConsultationReason_IncludesReasonInDescription()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+
+        var start = DateTimeOffset.Now.AddMinutes(5);
+        var end = start.AddMinutes(45);
+
+        SetupCalendarTimeZone(clientMock);
+
+        clientMock
+            .Setup(c => c.ListEventsAsync(DefaultCalendarId, start, end, DefaultTimeZone))
+            .ReturnsAsync(Array.Empty<CalendarEventInfo>());
+
+        clientMock
+            .Setup(c => c.CreateEventAsync(
+                DefaultCalendarId,
+                "Cita: Juan Perez | Teléfono Seguimiento: 5551112222 | Tipo de Consulta: Primera Visita",
+                It.Is<string?>(d => d != null && d.Contains("Motivo de la consulta: Dolor de cabeza")),
+                start,
+                end,
+                DefaultTimeZone))
+            .ReturnsAsync(new CalendarEventInfo(
+                EventId: "evt_first_visit",
+                CalendarId: DefaultCalendarId,
+                Summary: "Cita",
+                HtmlLink: "https://example.invalid",
+                Interval: new CalendarEventInterval(start, end)));
+
+        var sut = CreateSut(clientMock);
+
+        var req = new CreateCalendarEventRequestDto
+        {
+            Name = "Juan Perez",
+            Phone = "5550000000",
+            FollowUpPhone = "5551112222",
+            ConsultationType = "Primera Visita",
+            ConsultationReason = "Dolor de cabeza",
+            DateOfBirth = "1990-01-01",
+            StartTime = start.ToString("O"),
+            EndTime = end.ToString("O"),
+            TimeZone = null
+        };
+
+        var result = await sut.CreateEventAsync(req);
+
+        Assert.Equal("evt_first_visit", result.EventId);
+        clientMock.VerifyAll();
     }
 
     [Fact]

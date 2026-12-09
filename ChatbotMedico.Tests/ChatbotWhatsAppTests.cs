@@ -78,7 +78,7 @@ public sealed class ChatbotWhatsAppTests
             "⏰ *Hora:* 10:00\n" +
             "📞 *Teléfono de seguimiento:* 5551112222\n" +
             "🩺 *Tipo de consulta:* SUBS\n" +
-            "🎂 *Fecha de nacimiento:* 1990-01-01\n" +
+            "🎂 *Fecha de nacimiento:* 01/01/1990\n" +
             "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n\n" +
             "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";
 
@@ -192,7 +192,7 @@ public sealed class ChatbotWhatsAppTests
             "⏰ *Hora:* 10:00\n" +
             "📞 *Teléfono de seguimiento:* 5551112222\n" +
             "🩺 *Tipo de consulta:* SUBS\n" +
-            "🎂 *Fecha de nacimiento:* 1990-01-01\n" +
+            "🎂 *Fecha de nacimiento:* 01/01/1990\n" +
             "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n\n" +
             "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";
 
@@ -241,7 +241,7 @@ public sealed class ChatbotWhatsAppTests
             "⏰ *Hora:* 10:00\n" +
             "📞 *Teléfono de seguimiento:* 5551112222\n" +
             "🩺 *Tipo de consulta:* SUBS\n" +
-            "🎂 *Fecha de nacimiento:* 1990-01-01\n" +
+            "🎂 *Fecha de nacimiento:* 01/01/1990\n" +
             "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n\n" +
             "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";
 

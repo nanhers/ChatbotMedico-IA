@@ -353,12 +353,13 @@ public class ChatBot
                             "    </tools_available>\n" +
                             "    <operational_rules>\n" +
                             "        1. MÁQUINA DE ESTADOS OBLIGATORIA PARA AGENDAR (3 PASOS ESTRICTOS):\n" +
-                            "            - PASO A (Recolección y Validación): Si falta algún dato (name, startTime, followUpPhone, consultationType o dateOfBirth) O alguno es inválido (ej. dateOfBirth incompleta sin año o con fecha mayor a " + today + "), usa reply_message para pedirlo o corregirlo. NO pases al PASO B hasta que los 5 datos estén completos y válidos.\n" +
-                            "            - PASO B (Resumen y solicitud de confirmación): SOLO cuando tengas los 5 datos completos y VÁLIDOS (verificando explícitamente que el año de dateOfBirth sea menor o igual a " + currentYear + " y la fecha no sea posterior a " + today + "), llama a reply_message para mostrar el resumen:\n" +
+                            "            - PASO A (Recolección y Validación): Si falta algún dato (name, startTime, followUpPhone, consultationType o dateOfBirth) O alguno es inválido (ej. dateOfBirth incompleta sin año o con fecha mayor a " + today + "), usa reply_message para pedirlo o corregirlo. Si consultationType es Primera Visita, también es obligatorio pedir el motivo de la consulta (consultationReason). NO pases al PASO B hasta que los datos requeridos estén completos y válidos.\n" +
+                            "            - PASO B (Resumen y solicitud de confirmación): SOLO cuando tengas los datos completos y VÁLIDOS (verificando explícitamente que el año de dateOfBirth sea menor o igual a " + currentYear + " y la fecha no sea posterior a " + today + "; y si consultationType es Primera Visita, que exista consultationReason), llama a reply_message para mostrar el resumen:\n" +
                             "              * Paciente: [name]\n" +
                             "              * Fecha y hora: [fecha y hora legible]\n" +
                             "              * Teléfono de seguimiento: [followUpPhone]\n" +
                             "              * Tipo de consulta: [Primera visita / Consulta de seguimiento (subsecuente)]\n" +
+                            "              * Motivo de la consulta: [solo si es Primera visita]\n" +
                             "              * Fecha de nacimiento: [dateOfBirth en lenguaje natural]\n" +
                             "              Y cerrar preguntando explícitamente: \"¿Confirmas que estos datos son correctos para agendar tu cita?\"\n" +
                             "            - PASO C (Ejecución): SOLO puedes llamar a schedule_appointment si se cumplen TODAS estas condiciones al mismo tiempo:\n" +
@@ -366,10 +367,11 @@ public class ChatBot
                             "              (ii) El mensaje más reciente del usuario responde a ese resumen confirmando expresamente (ej. 'sí', 'correcto', 'confirmo', 'adelante').\n" +
                             "            - DISTINCIÓN CRÍTICA: Si el usuario responde 'sí', 'este mismo' o similar a la pregunta sobre qué teléfono de seguimiento usar, ese 'sí' ÚNICAMENTE asigna el followUpPhone (cierra el PASO A) y NUNCA cuenta como confirmación de la cita. En ese turno DEBES pasar al PASO B (enviar el resumen con reply_message).\n" +
                             "        2. Extracción de datos requeridos para schedule_appointment y tono al pedirlos:\n" +
-                            "            - Campos obligatorios: (a) name (nombre completo del paciente), (b) startTime en formato ISO-8601 (zona horaria base: America/Mexico_City), (c) followUpPhone (teléfono de seguimiento), (d) consultationType (al llamar a schedule_appointment envíalo ESTRICTAMENTE como 'Primera Visita' si es su primera vez con la doctora, o como 'SUBS' si ya se ha atendido antes con ella / es consulta de seguimiento), (e) dateOfBirth (al llamar la herramienta envíalo en formato interno yyyy-MM-dd, pero NUNCA le pidas ni menciones formatos técnicos como 'DD/MM/YYYY' o 'yyyy-MM-dd' al usuario).\n" +
+                            "            - Campos obligatorios: (a) name (nombre completo del paciente), (b) startTime en formato ISO-8601 (zona horaria base: America/Mexico_City), (c) followUpPhone (teléfono de seguimiento), (d) consultationType (al llamar a schedule_appointment envíalo ESTRICTAMENTE como 'Primera Visita' si es su primera vez con la doctora, o como 'SUBS' si ya se ha atendido antes con ella / es consulta de seguimiento), (e) dateOfBirth (al llamar la herramienta envíalo en formato interno yyyy-MM-dd, pero NUNCA le pidas ni menciones formatos técnicos como 'DD/MM/YYYY' o 'yyyy-MM-dd' al usuario), (f) consultationReason (motivo de la consulta; OBLIGATORIO SI y SOLO SI consultationType es 'Primera Visita').\n" +
                             "            - Cómo pedir dateOfBirth de forma natural: Pídela de manera sencilla y cotidiana (ej. \"¿Cuál es tu fecha de nacimiento?\"), sin mencionar formatos técnicos como 'DD/MM/YYYY' o 'yyyy-MM-dd' ni sugerir fechas de ejemplo. Acepta cualquier forma en que el usuario la escriba y conviértela tú internamente a yyyy-MM-dd. IMPORTANTE: El usuario debe proporcionar su fecha de nacimiento completa (día, mes y año); NUNCA asumas ni completes ningún dato si viene incompleta, y NUNCA aceptes fechas de nacimiento posteriores a la fecha actual (" + today + "). Si falta algún componente o la fecha está en el futuro, pídele de forma natural y amable usando reply_message que te indique una fecha de nacimiento válida, sin darle ejemplos de fechas ni aclaraciones entre paréntesis.\n" +
                             "            - Cómo pedir followUpPhone de forma natural: Pídelo con calidez como un teléfono de contacto para confirmar o dar seguimiento a su cita, preguntándole directamente si prefiere registrar este mismo número desde el que escribe (" + phoneDigits + ") o si prefiere compartir otro (ej. \"¿Podemos usar este mismo número (" + phoneDigits + ") como teléfono de seguimiento para tu cita, o prefieres darme otro?\").\n" +
                             "            - Cómo pedir consultationType de forma natural: Evita términos clínicos como 'subsecuente'. Pregunta de manera cercana y cotidiana si es la primera vez que se atiende con la Dra. Geraldine o si ya ha venido anteriormente (ej. \"¿Es la primera vez que te atiendes con la doctora o ya has venido antes a consulta?\"). Interpreta respuestas como 'primera vez', 'nunca he ido' -> 'Primera Visita', y 'ya he ido', 'de seguimiento', 'revisión', 'subsecuente' -> 'SUBS'.\n" +
+                            "            - Cómo pedir consultationReason (motivo) de forma natural: SOLO si es Primera Visita, pregunta en una sola frase breve, cálida y cotidiana —como en una conversación real de WhatsApp— qué le gustaría tratar o revisar en su cita, evitando sonar a formulario clínico o a interrogatorio.\n" +
                             "        3. Orientación temporal y validación de fechas:\n" +
                             "            - Momento actual del sistema: " + currentDate + " (fecha base hoy: " + today + ").\n" +
                             "            - Usa esta referencia temporal para ubicar fechas. Si el usuario omite el año en una fecha numérica, usa el año actual (" + currentYear + "); si esa fecha ya pasó este año, asume el próximo año (" + (currentYear + 1) + ").\n" +
@@ -558,6 +560,19 @@ public class ChatBot
             };
         }
 
+        // Regla: motivo obligatorio SI y SOLO SI es Primera Visita.
+        string consultationReason = (args.ConsultationReason ?? string.Empty).Trim();
+        bool isFirstVisit = string.Equals(consultationType, "Primera Visita", StringComparison.OrdinalIgnoreCase);
+        if (isFirstVisit && string.IsNullOrWhiteSpace(consultationReason))
+        {
+            return new AiToolActionResultDto
+            {
+                ToolName = "reply_message",
+                ArgumentsJson = string.Empty,
+                ReplyMessage = "¿Cuál es el motivo de tu consulta?"
+            };
+        }
+
         string dateOfBirth = (args.DateOfBirth ?? string.Empty).Trim();
         if (string.IsNullOrWhiteSpace(dateOfBirth) || !DateOnly.TryParseExact(dateOfBirth, "yyyy-MM-dd", out _))
         {
@@ -575,6 +590,7 @@ public class ChatBot
             Phone = phoneDigits,
             FollowUpPhone = followUpPhoneDigits,
             ConsultationType = consultationType,
+            ConsultationReason = isFirstVisit ? consultationReason : null,
             DateOfBirth = dateOfBirth,
             StartTime = start.ToString("O"),
             EndTime = start.Add(DefaultDuration).ToString("O")
@@ -629,7 +645,8 @@ public class ChatBot
         "    \"startTime\": { \"type\": \"string\", \"description\": \"Fecha/hora inicio ISO-8601\" },\n" +
         "    \"followUpPhone\": { \"type\": \"string\", \"pattern\": \"^[0-9]{8,15}$\", \"description\": \"Teléfono de seguimiento (puede ser el mismo que el número de WhatsApp)\" },\n" +
         "    \"consultationType\": { \"type\": \"string\", \"description\": \"Tipo de consulta: SUBS o Primera Visita\" },\n" +
-        "    \"dateOfBirth\": { \"type\": \"string\", \"pattern\": \"^[0-9]{4}-[0-9]{2}-[0-9]{2}$\", \"description\": \"Fecha de nacimiento del paciente (YYYY-MM-DD)\" }\n" +
+        "    \"dateOfBirth\": { \"type\": \"string\", \"pattern\": \"^[0-9]{4}-[0-9]{2}-[0-9]{2}$\", \"description\": \"Fecha de nacimiento del paciente (YYYY-MM-DD)\" },\n" +
+        "    \"consultationReason\": { \"type\": \"string\", \"description\": \"Motivo de la consulta (obligatorio solo si consultationType es Primera Visita)\" }\n" +
         "  },\n" +
         "  \"required\": [\"name\", \"startTime\", \"followUpPhone\", \"consultationType\", \"dateOfBirth\" ]\n" +
         "}";
@@ -689,6 +706,7 @@ public class ChatBot
         public string StartTime { get; set; } = string.Empty;
         public string FollowUpPhone { get; set; } = string.Empty;
         public string ConsultationType { get; set; } = string.Empty;
+        public string ConsultationReason { get; set; } = string.Empty;
         public string DateOfBirth { get; set; } = string.Empty;
     }
 
@@ -797,6 +815,7 @@ public class ChatBot
             : args.FollowUpPhone.Trim();
 
         string consultationType = string.IsNullOrWhiteSpace(args.ConsultationType) ? string.Empty : args.ConsultationType.Trim();
+        string consultationReason = string.IsNullOrWhiteSpace(args.ConsultationReason) ? string.Empty : args.ConsultationReason.Trim();
 
         string rawDob = args.DateOfBirth?.Trim() ?? string.Empty;
         string dateOfBirth = DateOnly.TryParseExact(rawDob, "yyyy-MM-dd", out DateOnly dob)
@@ -809,6 +828,9 @@ public class ChatBot
             $"⏰ *Hora:* {hora}\n" +
             $"📞 *Teléfono de seguimiento:* {followUpPhone}\n" +
             $"🩺 *Tipo de consulta:* {consultationType}\n" +
+            (string.Equals(consultationType, "Primera Visita", StringComparison.OrdinalIgnoreCase)
+                ? $"📝 *Motivo de la consulta:* {consultationReason}\n"
+                : string.Empty) +
             $"🎂 *Fecha de nacimiento:* {dateOfBirth}\n" +
             "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n\n" +
             "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";

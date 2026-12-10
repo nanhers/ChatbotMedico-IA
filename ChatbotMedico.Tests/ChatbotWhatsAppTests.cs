@@ -79,7 +79,8 @@ public sealed class ChatbotWhatsAppTests
             "📞 *Teléfono de seguimiento:* 5551112222\n" +
             "🩺 *Tipo de consulta:* SUBS\n" +
             "🎂 *Fecha de nacimiento:* 01/01/1990\n" +
-            "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n\n" +
+            "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n" +
+            "🗺️ *Cómo llegar:* https://maps.google.com/?q=Hospital+Angeles+Lomas\n\n" +
             "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";
 
         messageClient
@@ -91,6 +92,13 @@ public sealed class ChatbotWhatsAppTests
         signatureValidator.Setup(x => x.IsValid(It.IsAny<byte[]>(), It.IsAny<string?>())).Returns(true);
 
         var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        sedesRepository.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatbotMedico.DTOs.Sedes.SedeDto
+            {
+                Address = "Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios)",
+                GoogleMapsUrl = "https://maps.google.com/?q=Hospital+Angeles+Lomas"
+            });
+
         var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
 
         var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, sedesRepository.Object, medicosRepository.Object, logger);
@@ -139,6 +147,13 @@ public sealed class ChatbotWhatsAppTests
         signatureValidator.Setup(x => x.IsValid(It.IsAny<byte[]>(), It.IsAny<string?>())).Returns(true);
 
         var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        sedesRepository.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatbotMedico.DTOs.Sedes.SedeDto
+            {
+                Address = "Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios)",
+                GoogleMapsUrl = "https://maps.google.com/?q=Hospital+Angeles+Lomas"
+            });
+
         var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
 
         var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, signatureValidator.Object, sedesRepository.Object, medicosRepository.Object,  logger);
@@ -193,7 +208,8 @@ public sealed class ChatbotWhatsAppTests
             "📞 *Teléfono de seguimiento:* 5551112222\n" +
             "🩺 *Tipo de consulta:* SUBS\n" +
             "🎂 *Fecha de nacimiento:* 01/01/1990\n" +
-            "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n\n" +
+            "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n" +
+            "🗺️ *Cómo llegar:* https://maps.google.com/?q=Hospital+Angeles+Lomas\n\n" +
             "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";
 
         messageClient
@@ -202,6 +218,13 @@ public sealed class ChatbotWhatsAppTests
 
         var chatHistoryService = new Mock<IChatHistoryService>(MockBehavior.Loose);
         var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        sedesRepository.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatbotMedico.DTOs.Sedes.SedeDto
+            {
+                Address = "Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios)",
+                GoogleMapsUrl = "https://maps.google.com/?q=Hospital+Angeles+Lomas"
+            });
+
         var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
 
         var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object, logger);
@@ -242,7 +265,8 @@ public sealed class ChatbotWhatsAppTests
             "📞 *Teléfono de seguimiento:* 5551112222\n" +
             "🩺 *Tipo de consulta:* SUBS\n" +
             "🎂 *Fecha de nacimiento:* 01/01/1990\n" +
-            "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n\n" +
+            "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n" +
+            "🗺️ *Cómo llegar:* https://maps.google.com/?q=Hospital+Angeles+Lomas\n\n" +
             "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";
 
         messageClient
@@ -255,6 +279,13 @@ public sealed class ChatbotWhatsAppTests
             .ThrowsAsync(new Exception("firestore down"));
 
         var sedesRepository = new Mock<ChatbotMedico.Repository.Interfaces.ISedesRepository>(MockBehavior.Loose);
+        sedesRepository.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatbotMedico.DTOs.Sedes.SedeDto
+            {
+                Address = "Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios)",
+                GoogleMapsUrl = "https://maps.google.com/?q=Hospital+Angeles+Lomas"
+            });
+
         var medicosRepository = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Loose);
 
         var sut = new ChatBot(llm.Object, calendar.Object, messageClient.Object, chatHistoryService.Object, new AlwaysValidWebhookSignatureValidator(), sedesRepository.Object, medicosRepository.Object,  logger);

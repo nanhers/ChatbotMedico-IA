@@ -157,7 +157,7 @@ public class ChatBot
                             }
                             else if (string.Equals(action.ToolName, "schedule_appointment", StringComparison.OrdinalIgnoreCase))
                             {
-                                string reply = BuildAppointmentConfirmationMessage(action);
+                                string reply = await BuildAppointmentConfirmationMessageAsync(action, ct);
 
                                 // Borrar historial ANTES de enviar confirmación final.
                                 string phoneDigits = NormalizePhoneDigits(from);
@@ -779,7 +779,7 @@ public class ChatBot
     }
 
 
-    private static string BuildAppointmentConfirmationMessage(AiToolActionResultDto action)
+    private async Task<string> BuildAppointmentConfirmationMessageAsync(AiToolActionResultDto action, CancellationToken ct)
     {
         if (action is null) return "Tu cita quedó agendada.";
 
@@ -825,6 +825,9 @@ public class ChatBot
             ? dob.ToString("dd/MM/yyyy")
             : rawDob;
 
+        ChatbotMedico.DTOs.Sedes.SedeDto? sede = await _sedesRepository.GetSingleAsync(ct);
+        ChatbotMedico.DTOs.Medicos.MedicoDto? medico = await _medicosRepository.GetSingleAsync(ct);
+
         return
             $"¡Listo, *{name}*! Tu cita con la *Dra. Geraldine Villanueva* ha quedado agendada con éxito. ✅\n\n" +
             $"📅 *Fecha:* {fecha}\n" +
@@ -835,7 +838,8 @@ public class ChatBot
                 ? $"📝 *Motivo de la consulta:* {consultationReason}\n"
                 : string.Empty) +
             $"🎂 *Fecha de nacimiento:* {dateOfBirth}\n" +
-            "📍 *Ubicación:* Hospital Ángeles Lomas, Consultorio 670 (Torre de consultorios).\n\n" +
+            $"📍 *Ubicación:* {sede!.Name}, {medico.DescripcionConsultorio}\n" +
+            $"🗺️ *Cómo llegar:* {sede!.GoogleMapsUrl}\n\n" +
             "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";
     }
 

@@ -160,7 +160,26 @@ public sealed class GeminiLlmClient : ILlmClient
 
         foreach (var m in messages)
         {
-            string role = m.Role.Trim().ToLowerInvariant();
+            // Tool-result (function response)
+            if (m.IsToolResult)
+            {
+                string toolName = m.ToolName!.Trim();
+                Dictionary<string, object>? responseDict = m.ToolResponse;
+
+                contents.Add(new Content
+                {
+                    // Importante: el SDK solo admite user/model; default es user.
+                    Role = "user",
+                    Parts = new List<Part>
+                    {
+                        Part.FromFunctionResponse(toolName, response: responseDict, parts: null)
+                    }
+                });
+
+                continue;
+            }
+
+            string role = (m.Role ?? string.Empty).Trim().ToLowerInvariant();
             if (role == "system")
             {
                 system = new Content

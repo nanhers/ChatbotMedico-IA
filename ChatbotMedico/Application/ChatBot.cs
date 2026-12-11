@@ -1,5 +1,5 @@
 using System.Text.Json;
-using ChatbotMedico.Client.LLMClient.Interfaces;
+using ChatbotMedico.Application.Interfaces;
 using ChatbotMedico.Client.MessageClient.Interfaces;
 using ChatbotMedico.DTOs.AI;
 using ChatbotMedico.DTOs.Calendar;
@@ -8,6 +8,7 @@ using ChatbotMedico.DTOs.Messaging;
 using ChatbotMedico.Services.Interfaces;
 
 using Google.Cloud.Firestore;
+using ChatbotMedico.Client.LLMClient.Interfaces;
 
 namespace ChatbotMedico.Application;
 
@@ -20,7 +21,7 @@ public class ChatBot
     private static readonly TimeZoneInfo CachedTimeZone = InitializeTimeZone();
 
 
-    private readonly ILlmClient _llm;
+    private readonly ILlmToolOrchestrator _llmToolOrchestrator;
     private readonly ICalendarService _calendarService;
     private readonly IMessageClient _messageClient;
     private readonly IChatHistoryService _chatHistoryService;
@@ -32,7 +33,7 @@ public class ChatBot
 
 
     public ChatBot(
-        ILlmClient llm,
+        ILlmToolOrchestrator llmToolOrchestrator,
         ICalendarService calendarService,
         IMessageClient messageClient,
         IChatHistoryService chatHistoryService,
@@ -42,7 +43,7 @@ public class ChatBot
 
         ILogger<ChatBot> logger)
     {
-        _llm = llm;
+        _llmToolOrchestrator = llmToolOrchestrator;
         _calendarService = calendarService;
         _messageClient = messageClient;
         _chatHistoryService = chatHistoryService;
@@ -141,7 +142,7 @@ public class ChatBot
                     try
                     {
                         AiInterpretRequestDto req = new AiInterpretRequestDto { PhoneNumber = from, Text = body };
-                        AiToolActionResultDto action = await InterpretAndScheduleAsync(req, ct);
+                        AiToolActionResultDto action = await InterpretAsync(req, ct);
                         processed++;
 
                         if (!string.IsNullOrWhiteSpace(from))
@@ -212,7 +213,13 @@ public class ChatBot
         return processed;
     }
 
-    public async Task<AiToolActionResultDto> InterpretAndScheduleAsync(AiInterpretRequestDto request, CancellationToken ct)
+    public async Task<AiToolActionResultDto> InterpretAsync(AiInterpretRequestDto request, CancellationToken ct)
+    {
+        return await _llmToolOrchestrator.InterpretAsync(request, ct);
+    }
+
+#pragma warning disable CS0162
+    private async Task<AiToolActionResultDto> InterpretAndScheduleAsync(AiInterpretRequestDto request, CancellationToken ct)
     {
         Dictionary<string, string[]> errors = ValidateRequest(request, out string phoneDigits, out string text);
         if (errors.Count > 0)
@@ -249,7 +256,7 @@ public class ChatBot
         LlmResponseDto response;
         try
         {
-            response = await _llm.GetResponseAsync(llmRequest, ct);
+            throw new InvalidOperationException("InterpretAndScheduleAsync ya no se usa; usa InterpretAsync.");
         }
         catch (Exception ex)
         {
@@ -688,7 +695,7 @@ public class ChatBot
                 ct);
 
             // 5) Reintentar el flujo con el mismo request
-            return await InterpretAndScheduleAsync(originalRequest, ct);
+            throw new InvalidOperationException("get_official_faq ya no debe reintentar por recursión.");
         }
         catch (Exception ex)
         {
@@ -739,7 +746,7 @@ public class ChatBot
         string content = historyMessage.Text?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(role) || string.IsNullOrWhiteSpace(content)) return false;
 
-        // Firestore usa role=model; para GeminiLlmClient debemos pasar assistant para que lo traduzca a model.
+        // Firestore usa role=model; para GeminiLlmClient pasamos assistant y se traduce a model.
         if (role == "user")
         {
             llmMessage = new LlmMessageDto { Role = "user", Content = content };
@@ -840,7 +847,7 @@ public class ChatBot
             $"🎂 *Fecha de nacimiento:* {dateOfBirth}\n" +
             $"📍 *Ubicación:* {sede!.Name}, {medico.DescripcionConsultorio}\n" +
             $"🗺️ *Cómo llegar:* {sede!.GoogleMapsUrl}\n\n" +
-            "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes y tus recetas médicas anteriores.";
+            "*Nota importante:* Para aprovechar al máximo tu consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes *impresos* y tus recetas médicas anteriores.";
     }
 
     private async Task PersistModelReplyAsync(string to, string reply, CancellationToken ct)

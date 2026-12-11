@@ -6,6 +6,7 @@ using ChatbotMedico.Client.LLMClient;
 using ChatbotMedico.Client.LLMClient.Interfaces;
 using ChatbotMedico.Client.MessageClient;
 using ChatbotMedico.Client.MessageClient.Interfaces;
+using ChatbotMedico.Application.Interfaces;
 using Google.Cloud.Firestore;
 using Google.Cloud.Firestore.V1;
 using Google.Cloud.Tasks.V2;
@@ -115,6 +116,8 @@ else
 {
     builder.Services.AddSingleton<ILlmClient, ChatbotMedico.Client.Gemini.GeminiLlmClient>();
 }
+
+builder.Services.AddScoped<ILlmToolOrchestrator, ChatbotMedico.Application.LlmToolOrchestrator>();
 
 builder.Services.AddScoped<ChatbotMedico.Application.ChatBot>();
 

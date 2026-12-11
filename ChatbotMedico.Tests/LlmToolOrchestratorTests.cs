@@ -1,0 +1,368 @@
+using ChatbotMedico.Application;
+using ChatbotMedico.Client.LLMClient.Interfaces;
+using ChatbotMedico.DTOs.AI;
+using ChatbotMedico.DTOs.Calendar;
+using ChatbotMedico.DTOs.LLM;
+using ChatbotMedico.DTOs.Medicos;
+using ChatbotMedico.DTOs.Messaging;
+using ChatbotMedico.DTOs.Sedes;
+using ChatbotMedico.Repository.Interfaces;
+using ChatbotMedico.Services.Interfaces;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Moq;
+using Xunit;
+
+namespace ChatbotMedico.Tests;
+
+public sealed class LlmToolOrchestratorTests
+{
+    private static LlmToolOrchestrator CreateSut(
+        Mock<ILlmClient>? llm = null,
+        Mock<IChatHistoryService>? chatHistory = null,
+        Mock<ICalendarService>? calendar = null,
+        Mock<ISedesRepository>? sedesRepo = null,
+        Mock<IMedicosRepository>? medicosRepo = null,
+        IConfiguration? configuration = null,
+        ILogger<LlmToolOrchestrator>? logger = null)
+    {
+        llm ??= new Mock<ILlmClient>(MockBehavior.Strict);
+        chatHistory ??= new Mock<IChatHistoryService>(MockBehavior.Strict);
+        calendar ??= new Mock<ICalendarService>(MockBehavior.Strict);
+        sedesRepo ??= new Mock<ISedesRepository>(MockBehavior.Strict);
+        medicosRepo ??= new Mock<IMedicosRepository>(MockBehavior.Strict);
+
+        configuration ??= new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                // Mantener el loop corto y determinista en unit tests.
+                ["LlmSettings:MaxToolSteps"] = "2"
+            })
+            .Build();
+
+        logger ??= Mock.Of<ILogger<LlmToolOrchestrator>>();
+
+        return new LlmToolOrchestrator(
+            llm.Object,
+            chatHistory.Object,
+            calendar.Object,
+            sedesRepo.Object,
+            medicosRepo.Object,
+            configuration,
+            logger);
+    }
+
+    [Fact]
+    public async Task InterpretAsync_WhenLlmReturnsNoToolCall_ReturnsFallbackReplyMessage()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto { Provider = "fake", ToolCalls = [] });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory);
+
+        AiToolActionResultDto result = await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "hola" },
+            CancellationToken.None);
+
+        Assert.Equal(string.Empty, result.ToolName);
+        Assert.Equal("No pude interpretar tu mensaje.", result.ReplyMessage);
+    }
+
+    [Fact]
+    public async Task InterpretAsync_WhenReplyMessageToolCall_ReturnsReplyMessage()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto
+                    {
+                        Name = "reply_message",
+                        ArgumentsJson = "{\"message\":\"hola\"}"
+                    }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory);
+
+        AiToolActionResultDto result = await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "hola" },
+            CancellationToken.None);
+
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal("hola", result.ReplyMessage);
+    }
+
+    [Fact]
+    public async Task InterpretAsync_WhenReplyMessageToolCallHasInvalidJson_ReturnsSafeFallbackReply()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto
+                    {
+                        Name = "reply_message",
+                        ArgumentsJson = "{not-json"
+                    }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory);
+
+        AiToolActionResultDto result = await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "hola" },
+            CancellationToken.None);
+
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal("No pude interpretar tu mensaje para agendar cita.", result.ReplyMessage);
+    }
+
+    [Fact]
+    public async Task InterpretAsync_WhenScheduleAppointmentMissingName_ReturnsAskName()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto
+                    {
+                        Name = "schedule_appointment",
+                        ArgumentsJson = "{\"name\":\"\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"525555000000\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
+                    }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory);
+
+        AiToolActionResultDto result = await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "agendar" },
+            CancellationToken.None);
+
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal("¿A nombre de quién agendo la cita (nombre del paciente)?", result.ReplyMessage);
+    }
+
+    [Fact]
+    public async Task InterpretAsync_WhenScheduleAppointmentHappyPath_CallsCalendarAndReturnsCalendarResponse()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto
+                    {
+                        Name = "schedule_appointment",
+                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"525555000000\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
+                    }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
+        calendar.Setup(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()))
+            .ReturnsAsync(new CreateCalendarEventResponseDto
+            {
+                EventId = "evt_1",
+                StartTime = "2026-10-16T10:00:00-06:00",
+                EndTime = "2026-10-16T10:45:00-06:00",
+                TimeZone = "America/Mexico_City",
+                HtmlLink = "https://example.invalid/event"
+            });
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory, calendar: calendar);
+
+        AiToolActionResultDto result = await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "agendar" },
+            CancellationToken.None);
+
+        Assert.Equal("schedule_appointment", result.ToolName);
+        Assert.NotNull(result.CalendarEventResponse);
+        Assert.Equal("evt_1", result.CalendarEventResponse!.EventId);
+
+        calendar.Verify(x => x.CreateEventAsync(It.Is<CreateCalendarEventRequestDto>(r =>
+            r.Name == "Juan Perez" &&
+            r.Phone == "525555000000" &&
+            r.FollowUpPhone == "525555000000" &&
+            r.ConsultationType == "SUBS" &&
+            r.DateOfBirth == "1990-01-01")), Times.Once);
+    }
+
+    [Fact]
+    public async Task InterpretAsync_WhenGetOfficialFaqFails_ReturnsOfficialFaqToolFailureReply()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto
+                    {
+                        Name = "get_official_faq",
+                        ArgumentsJson = "{}"
+                    }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var sedesRepo = new Mock<ISedesRepository>(MockBehavior.Strict);
+        sedesRepo.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SedeDto?)null);
+
+        var medicosRepo = new Mock<IMedicosRepository>(MockBehavior.Strict);
+        medicosRepo.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync((MedicoDto?)null);
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory, sedesRepo: sedesRepo, medicosRepo: medicosRepo);
+
+        AiToolActionResultDto result = await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "ubicación" },
+            CancellationToken.None);
+
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal("En este momento no tengo disponible esa información. Por favor, intenta nuevamente más tarde.", result.ReplyMessage);
+    }
+
+    [Fact]
+    public async Task InterpretAsync_WhenGetOfficialFaqSucceeds_AppendsToolResultAndCanReturnReplyMessageNextStep()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+
+        // Step 1: el LLM pide get_official_faq
+        // Step 2: tras anexar tool-result, el LLM responde con reply_message
+        llm.SetupSequence(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "get_official_faq", ArgumentsJson = "{}" }
+                ]
+            })
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = "{\"message\":\"Estamos en X\"}" }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var sedesRepo = new Mock<ISedesRepository>(MockBehavior.Strict);
+        sedesRepo.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SedeDto
+            {
+                Id = 1,
+                Name = "Sede Centro",
+                Address = "Av. Siempre Viva 123",
+                GoogleMapsUrl = "https://maps.example.invalid"
+            });
+
+        var medicosRepo = new Mock<IMedicosRepository>(MockBehavior.Strict);
+        medicosRepo.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MedicoDto
+            {
+                Id = 10,
+                SedeId = 1,
+                Nombre = "Dra. Geraldine",
+                Especialidad = "Medicina",
+                DescripcionConsultorio = "Consultorio 1",
+                DescripcionHorario = "L-V",
+                MetodosPago = "Efectivo"
+            });
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory, sedesRepo: sedesRepo, medicosRepo: medicosRepo);
+
+        AiToolActionResultDto result = await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "ubicación" },
+            CancellationToken.None);
+
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal("Estamos en X", result.ReplyMessage);
+
+        // Verificar que en el segundo request ya venía el tool-result anexado
+        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+
+        object? arg0 = llm.Invocations[1].Arguments[0];
+        Assert.NotNull(arg0);
+
+        var secondRequest = (LlmRequestDto)arg0!;
+        Assert.Contains(secondRequest.Messages, m => m.ToolName == "get_official_faq" && m.ToolResponse is not null);
+    }
+
+    [Fact]
+    public async Task InterpretAsync_BuildsPromptThatIncludesUtcOffsetFormat()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+
+        LlmRequestDto? captured = null;
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .Callback<LlmRequestDto, CancellationToken>((r, _) => captured = r)
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = "{\"message\":\"ok\"}" }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory);
+
+        await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "hola" },
+            CancellationToken.None);
+
+        Assert.NotNull(captured);
+        string system = captured!.Messages.First().Content;
+
+        // Regla: el prompt incluye una línea con "Momento actual del sistema: yyyy-MM-dd HH:mm:ss ±HH:mm"
+        // No validamos la fecha exacta (no determinista), solo el patrón del offset.
+        Assert.Matches(@"Momento actual del sistema: .* [\+\-][0-9]{2}:[0-9]{2}", system);
+    }
+}

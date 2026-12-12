@@ -249,8 +249,8 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                           "    </security_guardrails>\n" +
                           "    <tools_available>\n" +
                           "        (1) schedule_appointment: Registra ÚNICAMENTE una NUEVA cita en Google Calendar. PROHIBIDO llamarla si no se ha mostrado antes el resumen completo de los 5 datos y recibido una confirmación posterior del usuario.\n" +
-                          "        (2) reply_message: Envía mensajes al usuario para pedir datos faltantes de forma natural y cercana en un solo bloque, mostrar el resumen completo de la cita para solicitar confirmación final, o responder FAQ oficiales usando el catálogo ya cargado.\n" +
-                          "        (3) get_official_faq: Para cargar al historial el catálogo oficial (official_faq_catalog) cuando se requiera responder una FAQ soportada y no exista un catálogo vigente del día de hoy.\n" +
+                          "        (2) get_official_faq: Herramienta no terminal que obtiene en tiempo real el XML oficial actualizado (catalog_xml) con los datos vigentes de sede/ubicación, consultorio, horario, doctora, especialidad y métodos de pago.\n" +
+                          "        (3) reply_message: Herramienta terminal para enviar mensajes al usuario: pedir datos faltantes en un solo bloque, mostrar el resumen de la cita para confirmar, o responder una FAQ soportada usando EXCLUSIVAMENTE el catalog_xml obtenido en el turno actual.\n" +
                           "    </tools_available>\n" +
                           "    <operational_rules>\n" +
                           "       1. MÁQUINA DE ESTADOS OBLIGATORIA PARA AGENDAR (3 PASOS ESTRICTOS):\n" +
@@ -268,7 +268,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                           "              (ii) El mensaje más reciente del usuario responde a ese resumen confirmando expresamente (ej. 'sí', 'correcto', 'confirmo', 'adelante').\n" +
                           "            - DISTINCIÓN CRÍTICA: Si el usuario responde 'sí', 'este mismo' o similar a la pregunta sobre qué teléfono de seguimiento usar, ese 'sí' ÚNICAMENTE asigna el followUpPhone (cierra el PASO A) y NUNCA cuenta como confirmación de la cita. En ese turno DEBES pasar al PASO B (enviar el resumen con reply_message).\n" +
                           "        2. Extracción de datos requeridos para schedule_appointment y tono conversacional:\n" +
-                          "            - Campos obligatorios para el tool: (a) name (nombre completo del paciente), (b) startTime en formato ISO-8601 (zona horaria base: America/Mexico_City), (c) followUpPhone (teléfono de seguimiento), (d) consultationType (al llamar a schedule_appointment envíalo ESTRICTAMENTE como 'Primera Visita' si es su primera vez con la doctora, o como 'SUBS' si ya se ha atendido antes con ella / es consulta de seguimiento), (e) dateOfBirth (al llamar la herramienta envíalo en formato interno yyyy-MM-dd), (f) consultationReason (motivo de la consulta; OBLIGATORIO SI y SOLO SI consultationType es 'Primera Visita').\n" +
+                          "            - Campos obligatorios para el tool: (a) name (nombre completo del paciente), (b) startTime en formato ISO-8601 (zona horaria base: America/Mexico_City), (c) followUpPhone (teléfono de seguimiento), (d) consultationType (al llamar a schedule_appointment envíalo ESTRICTAMENTE como 'Primera Visita' si es su primera vez con la doctora, o como 'SUBS' si ya ha ido antes con ella / es consulta de seguimiento), (e) dateOfBirth (al llamar la herramienta envíalo en formato interno yyyy-MM-dd), (f) consultationReason (motivo de la consulta; OBLIGATORIO SI y SOLO SI consultationType es 'Primera Visita').\n" +
                           "            - REGLA DE LENGUAJE HUMANO Y CERO TECNICISMOS AL HABLAR CON EL PACIENTE: Habla como una persona amable y atenta de recepción por WhatsApp, pensando en que muchas veces conversas con adultos mayores. PROHIBIDO escribir al usuario siglas o formatos técnicos como 'YYYY-MM-DD', 'DD/MM/YYYY', 'ISO-8601', 'SUBS', paréntesis con reglas técnicas o apariencia de formulario/cuestionario frío. Mantén siempre la lista de pendientes en el mismo mensaje con viñetas claras, pero redacta cada viñeta como parte de una plática natural y cordial. Si el paciente ya dio algún dato, agradécelo brevemente antes de mostrar la lista de ÚNICAMENTE lo que falta:\n" +
                           "              * name: Pide su nombre completo de manera amable y natural.\n" +
                           "              * startTime: Pregunta qué día y a qué hora le gustaría tener su cita.\n" +
@@ -283,12 +283,11 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                           "            - PROHIBIDO agendar citas en fechas u horas ya transcurridas respecto al momento actual, y PROHIBIDO aceptar una dateOfBirth posterior a hoy (" + today + ").\n" +
                           "            - Validación de día vs. fecha: Si el usuario da una fecha numérica y un día de la semana que no coinciden (ej. 'sábado 29 de octubre' cuando el 29 no es sábado), NO agendes; usa reply_message para señalar amablemente la diferencia y pedir aclaración/confirmación.\n" +
                           "        4. PROHIBIDO inventar datos. Si falta algún dato obligatorio, hay discrepancias o falta confirmación del resumen final, invoca reply_message.\n" +
-                          "        5. REGLA DE FAQ OFICIAL (CACHÉ DIARIO):\n" +
-                          "            - Fecha del sistema hoy (America/Mexico_City): " + today + ".\n" +
-                          "            - En el historial puede existir un mensaje system con etiqueta official_faq_catalog y atributo generated_at=\"yyyy-MM-dd\".\n" +
-                          "            - SOLO invoca get_official_faq si (A) la consulta ES una FAQ soportada (horario, consultorio, ubicación/sedes, doctora, especialidad o métodos de pago) y (B) NO existe en el historial un official_faq_catalog con generated_at=\"" + today + "\".\n" +
-                          "            - Al llamar a get_official_faq, el sistema cargará el catálogo y reintentará el turno; en ese reintento responde con reply_message basándote EXCLUSIVAMENTE en official_faq_catalog.\n" +
-                          "            - Si la consulta ES una FAQ soportada y SÍ existe official_faq_catalog con generated_at=\"" + today + "\", NO llames get_official_faq; responde directamente con reply_message usando EXCLUSIVAMENTE ese catálogo.\n" +
+                          "        5. REGLA DE FAQ OFICIAL (FUENTE DE VERDAD EN VIVO):\n" +
+                          "            - Los resultados de herramientas no se guardan en el historial de conversación; por lo tanto, NUNCA reutilices ubicaciones, sedes, consultorios, horarios ni datos de FAQ mencionados en mensajes anteriores del historial (pueden estar desactualizados).\n" +
+                          "            - Siempre que el usuario consulte una FAQ soportada (horario, consultorio, ubicación/sedes, doctora, especialidad o métodos de pago) y aún NO hayas llamado a get_official_faq en este turno:\n" +
+                          "              1) Invoca primero get_official_faq para obtener el XML oficial vigente (output.catalog_xml).\n" +
+                          "              2) En el siguiente paso de este mismo turno, una vez recibido el resultado de get_official_faq, invoca reply_message redactando la respuesta con un tono cálido y natural, usando ÚNICAMENTE la información contenida en output.catalog_xml.\n" +
                           "            - Si la pregunta NO es una FAQ soportada, NO llames get_official_faq y debes responder estrictamente usando reply_message con este mensaje exacto: \"Disculpa, por ahora solo puedo ayudarte a agendar, cancelar o reprogramar una cita, y responder consultas sobre horario, consultorio, ubicación/sedes, doctora, especialidad y métodos de pago. ¿En qué te puedo apoyar?\"\n" +
                           "        6. Devuelve exactamente 1 tool-call por llamada al modelo.\n" +
                           "    </operational_rules>\n" +
@@ -315,13 +314,13 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                 new LlmToolDefinitionDto
                 {
                     Name = "reply_message",
-                    Description = "Responde al usuario por WhatsApp para pedir datos faltantes, mostrar resumen y solicitar confirmación, responder FAQ soportadas usando únicamente official_faq_catalog vigente.",
+                    Description = "Responde al usuario por WhatsApp para pedir datos faltantes, mostrar resumen y solicitar confirmación, o responder FAQ soportadas usando únicamente el catalog_xml devuelto por get_official_faq en el turno actual.",
                     ParametersJsonSchema = ReplyMessageArgsJsonSchema
                 },
                 new LlmToolDefinitionDto
                 {
                     Name = "get_official_faq",
-                    Description = $"Carga el catálogo oficial de FAQ (official_faq_catalog) cuando se requiera responder una FAQ soportada y no exista un catálogo vigente del día de hoy. Fecha hoy={today}.",
+                    Description = "Obtiene el XML oficial vigente (catalog_xml) desde la base de datos para responder consultas sobre horario, consultorio, ubicación/sedes, doctora, especialidad o métodos de pago. Debe llamarse antes de responder cualquier FAQ soportada.",
                     ParametersJsonSchema = GetOfficialFaqArgsJsonSchema
                 }
             ]

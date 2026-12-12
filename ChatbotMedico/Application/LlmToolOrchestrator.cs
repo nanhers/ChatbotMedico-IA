@@ -288,6 +288,10 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                           "            - Siempre que el usuario consulte una FAQ soportada (horario, consultorio, ubicación/sedes, doctora, especialidad o métodos de pago) y aún NO hayas llamado a get_official_faq en este turno:\n" +
                           "              1) Invoca primero get_official_faq para obtener el XML oficial vigente (output.catalog_xml).\n" +
                           "              2) En el siguiente paso de este mismo turno, una vez recibido el resultado de get_official_faq, invoca reply_message redactando la respuesta con un tono cálido y natural, usando ÚNICAMENTE la información contenida en output.catalog_xml.\n" +
+                          "            - REGLA ESPECÍFICA PARA UBICACIÓN / SEDE / CONSULTORIO: Cuando el usuario pregunte dónde se ubica el consultorio, cómo llegar o pida la dirección/ubicación, redacta una respuesta cálida, cercana y natural (sin etiquetas técnicas ni nombres de campos) que SIEMPRE incluya los 3 datos presentes en output.catalog_xml:\n" +
+                          "              (a) La dirección completa de la sede.\n" +
+                          "              (b) La descripción o referencias del consultorio para ubicarlo fácilmente.\n" +
+                          "              (c) El enlace directo de Google Maps (si viene informado en el catálogo, tal cual aparece sin alterarlo ni acortarlo).\n" +
                           "            - Si la pregunta NO es una FAQ soportada, NO llames get_official_faq y debes responder estrictamente usando reply_message con este mensaje exacto: \"Disculpa, por ahora solo puedo ayudarte a agendar, cancelar o reprogramar una cita, y responder consultas sobre horario, consultorio, ubicación/sedes, doctora, especialidad y métodos de pago. ¿En qué te puedo apoyar?\"\n" +
                           "        6. Devuelve exactamente 1 tool-call por llamada al modelo.\n" +
                           "    </operational_rules>\n" +

@@ -115,6 +115,7 @@ public sealed class GoogleCalendarClient : ICalendarClient
             }
         };
 
+        // Inicio log freebussy
         _logger.LogInformation(
             "Consultando FreeBusy en Google Calendar. calendarId={CalendarId} windowStart={WindowStart} windowEnd={WindowEnd} timeZone={TimeZone}",
             calendarId, windowStart, windowEnd, timeZone);
@@ -123,10 +124,22 @@ public sealed class GoogleCalendarClient : ICalendarClient
 
         if (resp.Calendars is null || !resp.Calendars.TryGetValue(calendarId, out FreeBusyCalendar? cal) || cal is null)
         {
+            _logger.LogWarning(
+                "FreeBusy: respuesta sin calendario. calendarId={CalendarId} hasCalendars={HasCalendars}",
+                calendarId,
+                resp.Calendars is not null);
+
+            // Fin log freebussy
             return Array.Empty<CalendarEventInterval>();
         }
 
         IList<TimePeriod> busy = cal.Busy ?? new List<TimePeriod>();
+
+        _logger.LogInformation(
+            "FreeBusy: calendarId={CalendarId} busyCount={BusyCount}",
+            calendarId,
+            busy.Count);
+        // Fin log freebussy
         List<CalendarEventInterval> mapped = new(busy.Count);
 
         foreach (TimePeriod p in busy)

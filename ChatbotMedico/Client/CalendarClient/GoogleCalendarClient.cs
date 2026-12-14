@@ -91,6 +91,57 @@ public sealed class GoogleCalendarClient : ICalendarClient
         return mapped;
     }
 
+    public async Task<IReadOnlyList<CalendarEventInterval>> QueryFreeBusyAsync(
+        string calendarId,
+        DateTimeOffset windowStart,
+        DateTimeOffset windowEnd,
+        string timeZone)
+    {
+        if (string.IsNullOrWhiteSpace(calendarId))
+        {
+            throw new ArgumentException("calendarId es obligatorio.", nameof(calendarId));
+        }
+
+        CalendarService svc = await CreateCalendarServiceAsync();
+
+        FreeBusyRequest reqBody = new FreeBusyRequest
+        {
+            TimeMinDateTimeOffset = windowStart,
+            TimeMaxDateTimeOffset = windowEnd,
+            TimeZone = timeZone,
+            Items = new List<FreeBusyRequestItem>
+            {
+                new() { Id = calendarId }
+            }
+        };
+
+        _logger.LogInformation(
+            "Consultando FreeBusy en Google Calendar. calendarId={CalendarId} windowStart={WindowStart} windowEnd={WindowEnd} timeZone={TimeZone}",
+            calendarId, windowStart, windowEnd, timeZone);
+
+        FreeBusyResponse resp = await svc.Freebusy.Query(reqBody).ExecuteAsync();
+
+        if (resp.Calendars is null || !resp.Calendars.TryGetValue(calendarId, out FreeBusyCalendar? cal) || cal is null)
+        {
+            return Array.Empty<CalendarEventInterval>();
+        }
+
+        IList<TimePeriod> busy = cal.Busy ?? new List<TimePeriod>();
+        List<CalendarEventInterval> mapped = new(busy.Count);
+
+        foreach (TimePeriod p in busy)
+        {
+            if (p.StartDateTimeOffset is null || p.EndDateTimeOffset is null)
+            {
+                continue;
+            }
+
+            mapped.Add(new CalendarEventInterval(p.StartDateTimeOffset.Value, p.EndDateTimeOffset.Value));
+        }
+
+        return mapped;
+    }
+
     public async Task<CalendarEventInfo> CreateEventAsync(
         string calendarId,
         string summary,

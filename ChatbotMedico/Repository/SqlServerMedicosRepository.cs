@@ -35,7 +35,9 @@ SELECT TOP (1)
     Especialidad,
     DescripcionHorario,
     MetodosPago,
-    DescripcionConsultorio
+    DescripcionConsultorio,
+    DuracionConsultaMinutos,
+    VentanaAgendamientoDias
 FROM {MedicosTable}
 ORDER BY Id ASC;";
 
@@ -68,6 +70,14 @@ ORDER BY Id ASC;";
                 ? string.Empty
                 : reader.GetString(reader.GetOrdinal("DescripcionConsultorio"));
 
+            int? duracionConsultaMinutos = reader.IsDBNull(reader.GetOrdinal("DuracionConsultaMinutos"))
+                ? null
+                : reader.GetInt32(reader.GetOrdinal("DuracionConsultaMinutos"));
+
+            int? ventanaAgendamientoDias = reader.IsDBNull(reader.GetOrdinal("VentanaAgendamientoDias"))
+                ? null
+                : reader.GetInt32(reader.GetOrdinal("VentanaAgendamientoDias"));
+
             return new MedicoDto
             {
                 Id = id,
@@ -76,7 +86,9 @@ ORDER BY Id ASC;";
                 Especialidad = especialidad ?? string.Empty,
                 DescripcionHorario = descripcionHorario ?? string.Empty,
                 MetodosPago = metodosPago ?? string.Empty,
-                DescripcionConsultorio = descripcionConsultorio ?? string.Empty
+                DescripcionConsultorio = descripcionConsultorio ?? string.Empty,
+                DuracionConsultaMinutos = duracionConsultaMinutos,
+                VentanaAgendamientoDias = ventanaAgendamientoDias
             };
         }
         catch (Exception ex)

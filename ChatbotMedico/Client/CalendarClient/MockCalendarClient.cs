@@ -49,6 +49,35 @@ public sealed class MockCalendarClient : ICalendarClient
         }
     }
 
+    public Task<IReadOnlyList<CalendarEventInterval>> QueryFreeBusyAsync(
+        string calendarId,
+        DateTimeOffset windowStart,
+        DateTimeOffset windowEnd,
+        string timeZone)
+    {
+        if (string.IsNullOrWhiteSpace(calendarId))
+        {
+            return Task.FromResult<IReadOnlyList<CalendarEventInterval>>(Array.Empty<CalendarEventInterval>());
+        }
+
+        lock (Gate)
+        {
+            if (!EventsByCalendarId.TryGetValue(calendarId, out var list) || list.Count == 0)
+            {
+                return Task.FromResult<IReadOnlyList<CalendarEventInterval>>(Array.Empty<CalendarEventInterval>());
+            }
+
+            // Half-open: [start, end)
+            List<CalendarEventInterval> filtered = list
+                .Select(e => e.Interval)
+                .Where(it => it.Start < windowEnd && windowStart < it.End)
+                .OrderBy(it => it.Start)
+                .ToList();
+
+            return Task.FromResult<IReadOnlyList<CalendarEventInterval>>(filtered);
+        }
+    }
+
     public Task<CalendarEventInfo> CreateEventAsync(
         string calendarId,
         string summary,

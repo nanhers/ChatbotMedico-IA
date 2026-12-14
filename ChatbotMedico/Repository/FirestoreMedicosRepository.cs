@@ -42,7 +42,11 @@ public sealed class FirestoreMedicosRepository : IMedicosRepository
                 Especialidad = doc.ContainsField("especialidad") ? (doc.GetValue<string>("especialidad") ?? string.Empty) : string.Empty,
                 DescripcionHorario = doc.ContainsField("descripcionHorario") ? (doc.GetValue<string>("descripcionHorario") ?? string.Empty) : string.Empty,
                 MetodosPago = doc.ContainsField("metodosPago") ? (doc.GetValue<string>("metodosPago") ?? string.Empty) : string.Empty,
-                DescripcionConsultorio = doc.ContainsField("descripcionConsultorio") ? (doc.GetValue<string>("descripcionConsultorio") ?? string.Empty) : string.Empty
+                DescripcionConsultorio = doc.ContainsField("descripcionConsultorio") ? (doc.GetValue<string>("descripcionConsultorio") ?? string.Empty) : string.Empty,
+
+                // Disponibilidad / agendamiento (casing exacto en documento)
+                DuracionConsultaMinutos = doc.ContainsField("duracionConsultaMinutos") ? doc.GetValue<int>("duracionConsultaMinutos") : null,
+                VentanaAgendamientoDias = doc.ContainsField("ventanaAgendamientoDias") ? doc.GetValue<int>("ventanaAgendamientoDias") : null
             };
         }
         catch (Exception ex)

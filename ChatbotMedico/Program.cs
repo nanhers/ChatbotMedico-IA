@@ -37,6 +37,7 @@ builder.Services.AddSingleton(sp =>
 builder.Services.AddSingleton<ChatbotMedico.Services.Interfaces.IWebhookSignatureValidator, ChatbotMedico.Services.MetaWebhookSignatureValidator>();
 builder.Services.AddScoped<ChatbotMedico.Services.Interfaces.IWebhookGatewayService, ChatbotMedico.Services.WebhookGatewayService>();
 builder.Services.AddScoped<ChatbotMedico.Services.Interfaces.ICalendarService, ChatbotMedico.Services.CalendarService>();
+builder.Services.AddScoped<ChatbotMedico.Services.Interfaces.IAvailabilityService, ChatbotMedico.Services.AvailabilityService>();
 var chatHistoryProvider = builder.Configuration["Repository:Provider"] ?? "Firestore";
 if (string.Equals(chatHistoryProvider, "SqlServer", StringComparison.OrdinalIgnoreCase))
 {

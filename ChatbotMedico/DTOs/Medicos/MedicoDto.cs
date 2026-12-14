@@ -10,4 +10,8 @@ public sealed class MedicoDto
     public string DescripcionHorario { get; set; } = string.Empty;
     public string MetodosPago { get; set; } = string.Empty;
     public string DescripcionConsultorio { get; set; } = string.Empty;
+
+    // Disponibilidad / agendamiento
+    public int? DuracionConsultaMinutos { get; set; }
+    public int? VentanaAgendamientoDias { get; set; }
 }

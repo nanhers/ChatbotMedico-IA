@@ -19,6 +19,12 @@ public interface ICalendarClient
         DateTimeOffset windowEnd,
         string timeZone);
 
+    Task<IReadOnlyList<CalendarEventInterval>> QueryFreeBusyAsync(
+        string calendarId,
+        DateTimeOffset windowStart,
+        DateTimeOffset windowEnd,
+        string timeZone);
+
     Task<CalendarEventInfo> CreateEventAsync(
         string calendarId,
         string summary,

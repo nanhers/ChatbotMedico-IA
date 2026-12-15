@@ -1,0 +1,44 @@
+using ChatbotMedico.DTOs.Calendar;
+using ChatbotMedico.Services.Interfaces;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ChatbotMedico.Controllers;
+
+[ApiController]
+[Route("calendar")]
+public sealed class CalendarController : ControllerBase
+{
+    private readonly ICalendarService _calendarService;
+    private readonly ILogger<CalendarController> _logger;
+
+    public CalendarController(ICalendarService calendarService, ILogger<CalendarController> logger)
+    {
+        _calendarService = calendarService;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// Crea (agenda) una nueva cita en Google Calendar.
+    /// </summary>
+    [HttpPost("appointments")]
+    [ProducesResponseType(typeof(CreateCalendarEventResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> CreateAppointment([FromBody] CreateCalendarEventRequestDto request, CancellationToken ct)
+    {
+        if (request is null)
+            return BadRequest();
+
+        try
+        {
+            CreateCalendarEventResponseDto created = await _calendarService.CreateEventAsync(request);
+            return Ok(created);
+        }
+        catch (Exception ex)
+        {
+            // CalendarService ya hace validación y lanza excepciones; aquí solo mapeamos a HTTP.
+            _logger.LogError(ex, "Error creando cita desde API.");
+            return StatusCode(500);
+        }
+    }
+}

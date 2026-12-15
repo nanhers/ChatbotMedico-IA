@@ -1,6 +1,7 @@
 using ChatbotMedico.Application;
 using ChatbotMedico.Client.LLMClient.Interfaces;
 using ChatbotMedico.DTOs.AI;
+using ChatbotMedico.DTOs.Availability;
 using ChatbotMedico.DTOs.Calendar;
 using ChatbotMedico.DTOs.LLM;
 using ChatbotMedico.DTOs.Medicos;
@@ -17,10 +18,174 @@ namespace ChatbotMedico.Tests;
 
 public sealed class LlmToolOrchestratorTests
 {
+    [Fact]
+    public async Task BuildLlmRequest_ExposesGetAvailabilitySlotsTool()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+
+        LlmRequestDto? captured = null;
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .Callback<LlmRequestDto, CancellationToken>((r, _) => captured = r)
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = "{\"message\":\"ok\"}" }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory);
+
+        await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "hola" },
+            CancellationToken.None);
+
+        Assert.NotNull(captured);
+        Assert.Contains(captured!.Tools, t => t.Name == "get_availability_slots");
+    }
+
+    [Fact]
+    public async Task InterpretAsync_WhenGetAvailabilitySlotsToolCall_HappyPath_AppendsToolResultAndReturnsReplyMessageNextStep()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+
+        // Step 1: el LLM pide get_availability_slots
+        // Step 2: tras anexar tool-result, el LLM responde con reply_message
+        llm.SetupSequence(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "get_availability_slots", ArgumentsJson = "{}" }
+                ]
+            })
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = "{\"message\":\"Opciones: 1) mañana 9-10\"}" }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var availability = new Mock<IAvailabilityService>(MockBehavior.Strict);
+        var resp = new GetAvailabilityResponseDto
+        {
+            Suggestions =
+            [
+                new AvailabilitySuggestionDto { Date = "2026-12-15", Start = "09:00", End = "10:00" },
+                new AvailabilitySuggestionDto { Date = "2026-12-16", Start = "11:00", End = "12:30" }
+            ]
+        };
+        availability.Setup(x => x.GetSuggestionsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(resp);
+
+        var sedesRepo = new Mock<ISedesRepository>(MockBehavior.Strict);
+        sedesRepo.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SedeDto { Id = 1 });
+
+        var medicosRepo = new Mock<IMedicosRepository>(MockBehavior.Strict);
+        medicosRepo.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MedicoDto { Id = 10, SedeId = 1 });
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory, availability: availability, sedesRepo: sedesRepo, medicosRepo: medicosRepo);
+
+        AiToolActionResultDto result = await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "horarios" },
+            CancellationToken.None);
+
+        // El orquestador debe tratar get_availability_slots como NO terminal:
+        // ejecuta el tool, anexa su tool-result al contexto y en el siguiente paso devuelve reply_message.
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal("Opciones: 1) mañana 9-10", result.ReplyMessage);
+
+        // Verificar que se consultó disponibilidad
+        availability.Verify(x => x.GetSuggestionsAsync(It.IsAny<CancellationToken>()), Times.Once);
+
+        // Verificar que en el segundo request ya venía el tool-result anexado
+        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        object? arg0 = llm.Invocations[1].Arguments[0];
+        Assert.NotNull(arg0);
+        var secondRequest = (LlmRequestDto)arg0!;
+        Assert.Contains(secondRequest.Messages, m => m.ToolName == "get_availability_slots" && m.ToolResponse is not null);
+    }
+
+    [Fact]
+    public async Task InterpretAsync_WhenGetAvailabilitySlotsToolCallHasInvalidJson_ReturnsSafeFallbackReply()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "get_availability_slots", ArgumentsJson = "{not-json" }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var availability = new Mock<IAvailabilityService>(MockBehavior.Strict);
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory, availability: availability);
+
+        AiToolActionResultDto result = await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "horarios" },
+            CancellationToken.None);
+
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal("No pude interpretar tu mensaje.", result.ReplyMessage);
+    }
+
+    [Fact]
+    public async Task InterpretAsync_WhenGetAvailabilitySlotsServiceFails_ReturnsGenericErrorReply()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "get_availability_slots", ArgumentsJson = "{}" }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var availability = new Mock<IAvailabilityService>(MockBehavior.Strict);
+        availability.Setup(x => x.GetSuggestionsAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("boom"));
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory, availability: availability);
+
+        AiToolActionResultDto result = await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "horarios" },
+            CancellationToken.None);
+
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal("En este momento no puedo consultar horarios disponibles. Por favor, intenta nuevamente más tarde.", result.ReplyMessage);
+    }
     private static LlmToolOrchestrator CreateSut(
         Mock<ILlmClient>? llm = null,
         Mock<IChatHistoryService>? chatHistory = null,
         Mock<ICalendarService>? calendar = null,
+        Mock<IAvailabilityService>? availability = null,
         Mock<ISedesRepository>? sedesRepo = null,
         Mock<IMedicosRepository>? medicosRepo = null,
         IConfiguration? configuration = null,
@@ -29,6 +194,7 @@ public sealed class LlmToolOrchestratorTests
         llm ??= new Mock<ILlmClient>(MockBehavior.Strict);
         chatHistory ??= new Mock<IChatHistoryService>(MockBehavior.Strict);
         calendar ??= new Mock<ICalendarService>(MockBehavior.Strict);
+        availability ??= new Mock<IAvailabilityService>(MockBehavior.Strict);
         sedesRepo ??= new Mock<ISedesRepository>(MockBehavior.Strict);
         medicosRepo ??= new Mock<IMedicosRepository>(MockBehavior.Strict);
 
@@ -46,6 +212,7 @@ public sealed class LlmToolOrchestratorTests
             llm.Object,
             chatHistory.Object,
             calendar.Object,
+            availability.Object,
             sedesRepo.Object,
             medicosRepo.Object,
             configuration,
@@ -329,6 +496,7 @@ public sealed class LlmToolOrchestratorTests
 
         var secondRequest = (LlmRequestDto)arg0!;
         Assert.Contains(secondRequest.Messages, m => m.ToolName == "get_official_faq" && m.ToolResponse is not null);
+
     }
 
     [Fact]

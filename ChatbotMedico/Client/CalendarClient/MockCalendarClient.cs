@@ -93,7 +93,8 @@ public sealed class MockCalendarClient : ICalendarClient
             CalendarId: calendarId,
             Summary: summary,
             HtmlLink: $"https://example.local/calendar/{calendarId}/events/{id}",
-            Interval: new CalendarEventInterval(start, end));
+            Interval: new CalendarEventInterval(start, end),
+            Description: description);
 
         lock (Gate)
         {

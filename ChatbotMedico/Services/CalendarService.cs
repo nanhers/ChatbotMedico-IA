@@ -1,5 +1,6 @@
 using ChatbotMedico.Client.CalendarClient.Interfaces;
 using ChatbotMedico.DTOs.Calendar;
+using ChatbotMedico.Repository.Interfaces;
 using ChatbotMedico.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
@@ -10,12 +11,18 @@ public sealed class CalendarService : ICalendarService
 {
     private readonly ICalendarClient _calendarClient;
     private readonly ILogger<CalendarService> _logger;
+    private readonly IMedicosRepository _medicosRepository;
     private readonly string _calendarId;
 
-    public CalendarService(ICalendarClient calendarClient, ILogger<CalendarService> logger, IConfiguration configuration)
+    public CalendarService(
+        ICalendarClient calendarClient,
+        ILogger<CalendarService> logger,
+        IConfiguration configuration,
+        IMedicosRepository medicosRepository)
     {
         _calendarClient = calendarClient;
         _logger = logger;
+        _medicosRepository = medicosRepository;
 
         _calendarId = configuration["Calendar:CalendarId"]?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(_calendarId))
@@ -128,6 +135,84 @@ public sealed class CalendarService : ICalendarService
             EndTime = info.Interval.End.ToString("O"),
             TimeZone = calendarTimeZone
         };
+    }
+
+    public async Task<IReadOnlyList<UpcomingAppointmentDto>> GetUpcomingAppointmentsByPhoneAsync(string phone, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+        {
+            throw new ValidationProblemException(new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["phone"] = ["phone es obligatorio."]
+            });
+        }
+
+        var medico = await _medicosRepository.GetSingleAsync(ct);
+        if (medico is null)
+        {
+            throw new InvalidOperationException("No se pudo leer médico.");
+        }
+
+        if (medico.VentanaAgendamientoDias is null || medico.VentanaAgendamientoDias <= 0)
+        {
+            throw new InvalidOperationException("Dato obligatorio faltante o inválido: medicos.VentanaAgendamientoDias");
+        }
+
+        DateTimeOffset windowStart = DateTimeOffset.UtcNow;
+        DateTimeOffset windowEnd = windowStart.AddDays(medico.VentanaAgendamientoDias.Value);
+
+        string calendarTimeZone = await ResolveCalendarTimeZoneOrThrowAsync(_calendarId);
+
+        IReadOnlyList<CalendarEventInfo> events = await _calendarClient.ListEventsAsync(
+            _calendarId,
+            windowStart,
+            windowEnd,
+            calendarTimeZone);
+
+        string normalizedPhone = NormalizePhone(phone);
+
+        List<UpcomingAppointmentDto> mapped = new();
+        foreach (var ev in events)
+        {
+            string normalizedDescription = NormalizePhone(ev.Description ?? string.Empty);
+            if (!normalizedDescription.Contains(normalizedPhone, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            mapped.Add(new UpcomingAppointmentDto
+            {
+                Name = ExtractNameFromSummaryOrFallback(ev.Summary),
+                StartTime = ev.Interval.Start.ToString("O"),
+                EndTime = ev.Interval.End.ToString("O")
+            });
+        }
+
+        return mapped;
+    }
+
+    private static string NormalizePhone(string s)
+    {
+        return (s ?? string.Empty)
+            .Trim()
+            .Replace(" ", string.Empty)
+            .Replace("-", string.Empty);
+    }
+
+    private static string ExtractNameFromSummaryOrFallback(string? summary)
+    {
+        if (string.IsNullOrWhiteSpace(summary)) return string.Empty;
+
+        const string Prefix = "Cita:";
+        int idx = summary.IndexOf(Prefix, StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return summary;
+
+        int start = idx + Prefix.Length;
+        int pipe = summary.IndexOf('|', start);
+        if (pipe < 0) return summary;
+
+        string name = summary.Substring(start, pipe - start).Trim();
+        return string.IsNullOrWhiteSpace(name) ? summary : name;
     }
 
     private static bool HasOverlap(IEnumerable<CalendarEventInterval> existingIntervals, DateTimeOffset requestedStart, DateTimeOffset requestedEnd)

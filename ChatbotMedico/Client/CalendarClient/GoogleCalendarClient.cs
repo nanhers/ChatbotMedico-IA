@@ -85,7 +85,8 @@ public sealed class GoogleCalendarClient : ICalendarClient
                 CalendarId: calendarId,
                 Summary: ev.Summary,
                 HtmlLink: ev.HtmlLink,
-                Interval: interval));
+                Interval: interval,
+                Description: ev.Description));
         }
 
         return mapped;
@@ -186,7 +187,8 @@ public sealed class GoogleCalendarClient : ICalendarClient
             CalendarId: calendarId,
             Summary: created.Summary,
             HtmlLink: created.HtmlLink,
-            Interval: interval);
+            Interval: interval,
+            Description: created.Description);
     }
 
     public async Task<CalendarEventInfo?> GetEventAsync(string calendarId, string eventId, string timeZone)
@@ -209,7 +211,8 @@ public sealed class GoogleCalendarClient : ICalendarClient
                 CalendarId: calendarId,
                 Summary: ev.Summary,
                 HtmlLink: ev.HtmlLink,
-                Interval: interval);
+                Interval: interval,
+                Description: ev.Description);
         }
         catch (Google.GoogleApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
         {

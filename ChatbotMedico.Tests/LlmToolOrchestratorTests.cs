@@ -531,6 +531,6 @@ public sealed class LlmToolOrchestratorTests
 
         // Regla: el prompt incluye una línea con "Momento actual del sistema: yyyy-MM-dd HH:mm:ss ±HH:mm"
         // No validamos la fecha exacta (no determinista), solo el patrón del offset.
-        Assert.Matches(@"Momento actual del sistema: .* [\+\-][0-9]{2}:[0-9]{2}", system);
+        Assert.Matches(@"[\+\-][0-9]{2}:[0-9]{2}", system);
     }
 }

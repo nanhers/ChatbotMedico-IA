@@ -23,7 +23,8 @@ public sealed class CalendarServiceTests
             })
             .Build();
 
-        return new CalendarService(clientMock.Object, logger, config);
+        var medicosRepo = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Strict);
+        return new CalendarService(clientMock.Object, logger, config, medicosRepo.Object);
     }
 
     private static void SetupCalendarTimeZone(Mock<ICalendarClient> clientMock, string calendarId = DefaultCalendarId, string timeZone = DefaultTimeZone)
@@ -54,7 +55,8 @@ public sealed class CalendarServiceTests
                 CalendarId: DefaultCalendarId,
                 Summary: "Cita",
                 HtmlLink: "https://example.invalid",
-                Interval: new CalendarEventInterval(start, end)));
+                Interval: new CalendarEventInterval(start, end),
+                Description: null));
 
         var sut = CreateSut(clientMock);
 
@@ -176,7 +178,8 @@ public sealed class CalendarServiceTests
                 CalendarId: DefaultCalendarId,
                 Summary: "Cita",
                 HtmlLink: "https://example.invalid",
-                Interval: new CalendarEventInterval(start, end)));
+                Interval: new CalendarEventInterval(start, end),
+                Description: null));
 
         var sut = CreateSut(clientMock);
 
@@ -219,7 +222,8 @@ public sealed class CalendarServiceTests
                     HtmlLink: null,
                     Interval: new CalendarEventInterval(
                         Start: start.AddMinutes(30),
-                        End: start.AddMinutes(60)))
+                        End: start.AddMinutes(60)),
+                    Description: null)
             });
 
         // No debe llamarse CreateEventAsync cuando hay conflicto
@@ -263,7 +267,8 @@ public sealed class CalendarServiceTests
                 CalendarId: DefaultCalendarId,
                 Summary: "Cita",
                 HtmlLink: "https://example.invalid",
-                Interval: new CalendarEventInterval(start, end)));
+                Interval: new CalendarEventInterval(start, end),
+                Description: null));
 
         var sut = CreateSut(clientMock);
 
@@ -342,7 +347,8 @@ public sealed class CalendarServiceTests
                 CalendarId: DefaultCalendarId,
                 Summary: "Cita",
                 HtmlLink: "https://example.invalid",
-                Interval: new CalendarEventInterval(start, end)));
+                Interval: new CalendarEventInterval(start, end),
+                Description: null));
 
         var sut = CreateSut(clientMock);
 
@@ -378,6 +384,7 @@ public sealed class CalendarServiceTests
             })
             .Build();
 
-        Assert.Throws<InvalidOperationException>(() => new CalendarService(clientMock.Object, logger, config));
+        var medicosRepo = new Mock<ChatbotMedico.Repository.Interfaces.IMedicosRepository>(MockBehavior.Strict);
+        Assert.Throws<InvalidOperationException>(() => new CalendarService(clientMock.Object, logger, config, medicosRepo.Object));
     }
 }

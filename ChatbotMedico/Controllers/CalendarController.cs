@@ -41,4 +41,25 @@ public sealed class CalendarController : ControllerBase
             return StatusCode(500);
         }
     }
+
+    [HttpGet("appointments/upcoming")]
+    [ProducesResponseType(typeof(IReadOnlyList<UpcomingAppointmentDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> GetUpcomingAppointments([FromQuery] string phone, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+            return BadRequest();
+
+        try
+        {
+            IReadOnlyList<UpcomingAppointmentDto> result = await _calendarService.GetUpcomingAppointmentsByPhoneAsync(phone, ct);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error consultando próximas citas desde API.");
+            return StatusCode(500);
+        }
+    }
 }

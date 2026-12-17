@@ -7,7 +7,8 @@ public sealed record CalendarEventInfo(
     string CalendarId,
     string? Summary,
     string? HtmlLink,
-    CalendarEventInterval Interval);
+    CalendarEventInterval Interval,
+    string? Description);
 
 public interface ICalendarClient
 {

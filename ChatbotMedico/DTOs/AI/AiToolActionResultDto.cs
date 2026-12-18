@@ -13,5 +13,7 @@ public sealed class AiToolActionResultDto
 
     public GetAvailabilityResponseDto? AvailabilityResponse { get; set; }
 
+    public GetUpcomingAppointmentsResponseDto? UpcomingAppointmentsResponse { get; set; }
+
     public string? ReplyMessage { get; set; }
 }

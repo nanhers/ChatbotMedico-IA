@@ -47,6 +47,7 @@ public sealed class LlmToolOrchestratorTests
 
         Assert.NotNull(captured);
         Assert.Contains(captured!.Tools, t => t.Name == "get_availability_slots");
+        Assert.Contains(captured!.Tools, t => t.Name == "get_upcoming_appointments");
     }
 
     [Fact]
@@ -188,6 +189,7 @@ public sealed class LlmToolOrchestratorTests
         Mock<IAvailabilityService>? availability = null,
         Mock<ISedesRepository>? sedesRepo = null,
         Mock<IMedicosRepository>? medicosRepo = null,
+        Mock<IPersonalAdministrativoRepository>? personalAdministrativoRepo = null,
         IConfiguration? configuration = null,
         ILogger<LlmToolOrchestrator>? logger = null)
     {
@@ -197,6 +199,7 @@ public sealed class LlmToolOrchestratorTests
         availability ??= new Mock<IAvailabilityService>(MockBehavior.Strict);
         sedesRepo ??= new Mock<ISedesRepository>(MockBehavior.Strict);
         medicosRepo ??= new Mock<IMedicosRepository>(MockBehavior.Strict);
+        personalAdministrativoRepo ??= new Mock<IPersonalAdministrativoRepository>(MockBehavior.Strict);
 
         configuration ??= new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
@@ -215,6 +218,7 @@ public sealed class LlmToolOrchestratorTests
             availability.Object,
             sedesRepo.Object,
             medicosRepo.Object,
+            personalAdministrativoRepo.Object,
             configuration,
             logger);
     }

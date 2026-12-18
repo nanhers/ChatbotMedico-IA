@@ -87,7 +87,7 @@ public sealed class LlmToolOrchestratorUpcomingAppointmentsTests
         Assert.Equal("reply_message", result.ToolName);
 
         Assert.Equal(
-            "Aquí tienes las próximas 1 citas agendadas con la Dra. Dra. Geraldine: ✅\r\n\r\n" +
+            "Aquí tienes las próximas 1 citas agendadas con la Dra. Geraldine: ✅\r\n\r\n" +
             "1. 👤 Juan Perez\r\n" +
             " 📅 Domingo 20 de diciembre de 2026\r\n" +
             " ⏰ 10:00 hrs.\r\n\r\n" +

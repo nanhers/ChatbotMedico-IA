@@ -71,6 +71,16 @@ else
     builder.Services.AddScoped<ChatbotMedico.Repository.Interfaces.IMedicosRepository, ChatbotMedico.Repository.FirestoreMedicosRepository>();
 }
 
+// Catálogos (Personal Administrativo)
+var personalAdministrativoProvider = builder.Configuration["Repository:PersonalAdministrativoProvider"] ?? sedesProvider;
+if (string.Equals(personalAdministrativoProvider, "SqlServer", StringComparison.OrdinalIgnoreCase))
+{
+    builder.Services.AddScoped<ChatbotMedico.Repository.Interfaces.IPersonalAdministrativoRepository, ChatbotMedico.Repository.SqlServerPersonalAdministrativoRepository>();
+}
+else
+{
+    builder.Services.AddScoped<ChatbotMedico.Repository.Interfaces.IPersonalAdministrativoRepository, ChatbotMedico.Repository.FirestorePersonalAdministrativoRepository>();
+}
 
 // Task Dispatcher
 var useTaskDispatcherMock = builder.Configuration.GetValue<bool>("Mocks:UseTaskDispatcherMock");

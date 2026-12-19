@@ -414,7 +414,10 @@ public sealed class LlmToolOrchestratorTests
             r.Phone == "525555000000" &&
             r.FollowUpPhone == "525555000000" &&
             r.ConsultationType == "SUBS" &&
-            r.DateOfBirth == "1990-01-01")), Times.Once);
+            r.ConsultationReason == null &&
+            r.DateOfBirth == "1990-01-01" &&
+            DateTimeOffset.Parse(r.StartTime!) == DateTimeOffset.Parse("2099-10-16T10:00:00-06:00") &&
+            DateTimeOffset.Parse(r.EndTime!) == DateTimeOffset.Parse("2099-10-16T10:45:00-06:00"))), Times.Once);
     }
 
     [Fact]

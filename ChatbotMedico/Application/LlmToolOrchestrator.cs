@@ -475,71 +475,36 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             throw new FormatException("No se pudieron leer los argumentos de la herramienta schedule_appointment.", ex);
         }
 
-        if (string.IsNullOrWhiteSpace(args.Name))
-        {
-            return new AiToolActionResultDto
-            {
-                ToolName = "reply_message",
-                ArgumentsJson = string.Empty,
-                ReplyMessage = "¿A nombre de quién agendo la cita (nombre del paciente)?"
-            };
-        }
-
-        if (!DateTimeOffset.TryParse(args.StartTime, out DateTimeOffset start))
-        {
-            return new AiToolActionResultDto
-            {
-                ToolName = "reply_message",
-                ArgumentsJson = string.Empty,
-                ReplyMessage = "¿Para qué fecha y hora desea la cita? (incluya año y hora)"
-            };
-        }
-
         string followUpPhoneDigits = NormalizePhoneDigits(args.FollowUpPhone);
-        if (string.IsNullOrWhiteSpace(followUpPhoneDigits))
+
+        List<ScheduleAppointmentValidationError> errors = await ValidateScheduleAppointmentAsync(args, followUpPhoneDigits, ct);
+        if (errors.Count > 0)
         {
+            string errorJson = JsonSerializer.Serialize(new
+            {
+                success = false,
+                validation_errors = errors.Select(e => new
+                {
+                    field = e.Field,
+                    code = e.Code,
+                    message = e.Message,
+                    input = e.Input
+                })
+            });
+
             return new AiToolActionResultDto
             {
-                ToolName = "reply_message",
-                ArgumentsJson = string.Empty,
-                ReplyMessage = "¿A qué número podemos darte seguimiento? ¿Usamos este mismo número o prefieres compartir otro?"
+                ToolName = toolName,
+                ArgumentsJson = errorJson
             };
         }
+
+        // A partir de aquí, se asume que los datos son válidos.
+        DateTimeOffset start = DateTimeOffset.Parse(args.StartTime);
 
         string consultationType = (args.ConsultationType ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(consultationType))
-        {
-            return new AiToolActionResultDto
-            {
-                ToolName = "reply_message",
-                ArgumentsJson = string.Empty,
-                ReplyMessage = "¿Es la primera vez que te atiendes con la doctora o ya has venido antes a consulta?"
-            };
-        }
-
-        // Regla: motivo obligatorio SI y SOLO SI es Primera Visita.
         string consultationReason = (args.ConsultationReason ?? string.Empty).Trim();
         bool isFirstVisit = string.Equals(consultationType, "Primera Visita", StringComparison.OrdinalIgnoreCase);
-        if (isFirstVisit && string.IsNullOrWhiteSpace(consultationReason))
-        {
-            return new AiToolActionResultDto
-            {
-                ToolName = "reply_message",
-                ArgumentsJson = string.Empty,
-                ReplyMessage = "¿Cuál es el motivo de tu consulta?"
-            };
-        }
-
-        string dateOfBirth = (args.DateOfBirth ?? string.Empty).Trim();
-        if (string.IsNullOrWhiteSpace(dateOfBirth) || !DateOnly.TryParseExact(dateOfBirth, "yyyy-MM-dd", out _))
-        {
-            return new AiToolActionResultDto
-            {
-                ToolName = "reply_message",
-                ArgumentsJson = string.Empty,
-                ReplyMessage = "¿Cuál es la fecha de nacimiento del paciente?"
-            };
-        }
 
         CreateCalendarEventRequestDto createReq = new CreateCalendarEventRequestDto
         {
@@ -548,7 +513,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             FollowUpPhone = followUpPhoneDigits,
             ConsultationType = consultationType,
             ConsultationReason = isFirstVisit ? consultationReason : null,
-            DateOfBirth = dateOfBirth,
+            DateOfBirth = (args.DateOfBirth ?? string.Empty).Trim(),
             StartTime = start.ToString("O"),
             EndTime = start.Add(DefaultDuration).ToString("O")
         };
@@ -561,21 +526,39 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
         catch (ChatbotMedico.Services.CalendarService.ScheduleConflictException ex)
         {
             _logger.LogInformation(ex, "Conflicto de agenda al crear evento desde schedule_appointment.");
+
+            string errorJson = JsonSerializer.Serialize(new
+            {
+                success = false,
+                validation_errors = new[]
+                {
+                    new { field = "startTime", code = "SCHEDULE_CONFLICT", message = "Ese horario ya está ocupado.", input = args.StartTime }
+                }
+            });
+
             return new AiToolActionResultDto
             {
-                ToolName = "reply_message",
-                ArgumentsJson = string.Empty,
-                ReplyMessage = "Lo siento, ese horario ya está ocupado en nuestra agenda. 📅 Para poder ayudarte, ¿qué otra hora o día te quedaría bien? Dime una nueva opción e intentamos agendarla de inmediato."
+                ToolName = toolName,
+                ArgumentsJson = errorJson
             };
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error al crear evento de calendario desde schedule_appointment.");
+
+            string errorJson = JsonSerializer.Serialize(new
+            {
+                success = false,
+                validation_errors = new[]
+                {
+                    new { field = "calendar", code = "CALENDAR_CREATE_FAILED", message = "No se pudo agendar la cita en este momento." }
+                }
+            });
+
             return new AiToolActionResultDto
             {
-                ToolName = "reply_message",
-                ArgumentsJson = string.Empty,
-                ReplyMessage = "No pudimos agendar tu cita en este momento. Inténtalo más tarde."
+                ToolName = toolName,
+                ArgumentsJson = errorJson
             };
         }
 
@@ -586,6 +569,101 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             CalendarEventResponse = created
         };
     }
+
+    private async Task<List<ScheduleAppointmentValidationError>> ValidateScheduleAppointmentAsync(
+        ScheduleAppointmentArgs args,
+        string followUpPhoneDigits,
+        CancellationToken ct)
+    {
+        var errors = new List<ScheduleAppointmentValidationError>();
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+
+        if (string.IsNullOrWhiteSpace(args.Name))
+        {
+            errors.Add(new ScheduleAppointmentValidationError("name", "REQUIRED", "Falta el nombre del paciente.", args.Name));
+        }
+
+        string startTimeRaw = args.StartTime ?? string.Empty;
+        bool startParsed = DateTimeOffset.TryParse(startTimeRaw, out DateTimeOffset start);
+        if (string.IsNullOrWhiteSpace(startTimeRaw))
+        {
+            errors.Add(new ScheduleAppointmentValidationError("startTime", "REQUIRED", "Falta la fecha/hora de la cita.", startTimeRaw));
+        }
+        else if (!startParsed)
+        {
+            errors.Add(new ScheduleAppointmentValidationError("startTime", "STARTTIME_INVALID", "La fecha/hora de la cita no es válida.", startTimeRaw));
+        }
+        else if (start <= now)
+        {
+            errors.Add(new ScheduleAppointmentValidationError("startTime", "APPOINTMENT_IN_PAST", "La fecha/hora de la cita debe ser mayor a la fecha/hora actual.", startTimeRaw));
+        }
+
+        if (string.IsNullOrWhiteSpace(followUpPhoneDigits))
+        {
+            errors.Add(new ScheduleAppointmentValidationError("followUpPhone", "REQUIRED", "Falta el teléfono de seguimiento.", args.FollowUpPhone));
+        }
+
+        string consultationType = (args.ConsultationType ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(consultationType))
+        {
+            errors.Add(new ScheduleAppointmentValidationError("consultationType", "REQUIRED", "Falta el tipo de consulta.", args.ConsultationType));
+        }
+
+        bool isFirstVisit = string.Equals(consultationType, "Primera Visita", StringComparison.OrdinalIgnoreCase);
+        string consultationReason = (args.ConsultationReason ?? string.Empty).Trim();
+        if (isFirstVisit && string.IsNullOrWhiteSpace(consultationReason))
+        {
+            errors.Add(new ScheduleAppointmentValidationError("consultationReason", "REQUIRED", "Falta el motivo de la consulta.", args.ConsultationReason));
+        }
+
+        string dateOfBirth = (args.DateOfBirth ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(dateOfBirth))
+        {
+            errors.Add(new ScheduleAppointmentValidationError("dateOfBirth", "REQUIRED", "Falta la fecha de nacimiento.", args.DateOfBirth));
+        }
+        else if (!DateOnly.TryParseExact(dateOfBirth, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly dob))
+        {
+            errors.Add(new ScheduleAppointmentValidationError("dateOfBirth", "DOB_INVALID_FORMAT", "La fecha de nacimiento debe venir en formato yyyy-MM-dd.", dateOfBirth));
+        }
+        else if (dob > DateOnly.FromDateTime(now.UtcDateTime))
+        {
+            errors.Add(new ScheduleAppointmentValidationError("dateOfBirth", "DOB_NOT_IN_PAST_OR_TODAY", "La fecha de nacimiento debe ser menor o igual a hoy.", dateOfBirth));
+        }
+
+        // Traslape: solo si podemos construir el request.
+        // Nota: si ya hay errores de formato/required, no intentamos validar traslape.
+        if (errors.All(e => e.Code != "REQUIRED" && e.Code != "STARTTIME_INVALID" && e.Code != "APPOINTMENT_IN_PAST" && e.Code != "DOB_INVALID_FORMAT" && e.Code != "DOB_NOT_IN_PAST_OR_TODAY"))
+        {
+            if (startParsed && start > now)
+            {
+                CreateCalendarEventRequestDto createReq = new CreateCalendarEventRequestDto
+                {
+                    Name = args.Name,
+                    Phone = string.Empty, // no se usa para validar traslape
+                    FollowUpPhone = followUpPhoneDigits,
+                    ConsultationType = consultationType,
+                    ConsultationReason = isFirstVisit ? consultationReason : null,
+                    DateOfBirth = dateOfBirth,
+                    StartTime = start.ToString("O"),
+                    EndTime = start.Add(DefaultDuration).ToString("O")
+                };
+
+                try
+                {
+                    await _calendarService.ValidateNoConflictAsync(createReq, ct);
+                }
+                catch (ChatbotMedico.Services.CalendarService.ScheduleConflictException)
+                {
+                    errors.Add(new ScheduleAppointmentValidationError("startTime", "SCHEDULE_CONFLICT", "Ese horario ya está ocupado.", startTimeRaw));
+                }
+            }
+        }
+
+        return errors;
+    }
+
+    private sealed record ScheduleAppointmentValidationError(string Field, string Code, string Message, string? Input = null);
 
     private async Task<AiToolActionResultDto> ExecuteGetAvailabilitySlotsToolCallAsync(string argsJson, string phoneDigits, CancellationToken ct)
     {

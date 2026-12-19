@@ -83,20 +83,7 @@ public sealed class CalendarService : ICalendarService
             });
         }
 
-        _logger.LogInformation(
-            "Calendar: validando traslape calendarId={CalendarId} start={Start} end={End} timeZone={TimeZone}",
-            _calendarId,
-            start,
-            end,
-            calendarTimeZone);
-
-        // Buscar eventos solo en la ventana solicitada y validar traslape.
-        IReadOnlyList<CalendarEventInfo> existing = await _calendarClient.ListEventsAsync(_calendarId, start, end, calendarTimeZone);
-
-        if (HasOverlap(existing.Select(e => e.Interval), start, end))
-        {
-            throw new ScheduleConflictException("Conflicto de agenda: el intervalo solicitado se traslapa con un evento existente.");
-        }
+        await ValidateNoConflictCoreAsync(start, end, calendarTimeZone);
 
         CalendarEventInfo created = await _calendarClient.CreateEventAsync(_calendarId, summary, description, start, end, calendarTimeZone);
 
@@ -117,6 +104,18 @@ public sealed class CalendarService : ICalendarService
             EndTime = request.EndTime!,
             TimeZone = calendarTimeZone
         };
+    }
+
+    public async Task ValidateNoConflictAsync(CreateCalendarEventRequestDto request, CancellationToken ct)
+    {
+        Dictionary<string, string[]> errors = ValidateCreateRequest(request, out _, out _, out DateTimeOffset start, out DateTimeOffset end);
+        if (errors.Count > 0)
+        {
+            throw new ValidationProblemException(errors);
+        }
+
+        string calendarTimeZone = await ResolveCalendarTimeZoneOrThrowAsync(_calendarId);
+        await ValidateNoConflictCoreAsync(start, end, calendarTimeZone);
     }
 
     public async Task<GetCalendarEventResponseDto?> GetByIdAsync(string eventId)
@@ -226,6 +225,24 @@ public sealed class CalendarService : ICalendarService
             }
         }
         return false;
+    }
+
+    private async Task ValidateNoConflictCoreAsync(DateTimeOffset start, DateTimeOffset end, string calendarTimeZone)
+    {
+        _logger.LogInformation(
+            "Calendar: validando traslape calendarId={CalendarId} start={Start} end={End} timeZone={TimeZone}",
+            _calendarId,
+            start,
+            end,
+            calendarTimeZone);
+
+        // Buscar eventos solo en la ventana solicitada y validar traslape.
+        IReadOnlyList<CalendarEventInfo> existing = await _calendarClient.ListEventsAsync(_calendarId, start, end, calendarTimeZone);
+
+        if (HasOverlap(existing.Select(e => e.Interval), start, end))
+        {
+            throw new ScheduleConflictException("Conflicto de agenda: el intervalo solicitado se traslapa con un evento existente.");
+        }
     }
 
     private async Task<string> ResolveCalendarTimeZoneOrThrowAsync(string calendarId)

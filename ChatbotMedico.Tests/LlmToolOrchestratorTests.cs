@@ -6,6 +6,7 @@ using ChatbotMedico.DTOs.Calendar;
 using ChatbotMedico.DTOs.LLM;
 using ChatbotMedico.DTOs.Medicos;
 using ChatbotMedico.DTOs.Messaging;
+using System.Text.Json;
 using ChatbotMedico.DTOs.Sedes;
 using ChatbotMedico.Repository.Interfaces;
 using ChatbotMedico.Services.Interfaces;
@@ -309,7 +310,7 @@ public sealed class LlmToolOrchestratorTests
     }
 
     [Fact]
-    public async Task InterpretAsync_WhenScheduleAppointmentMissingName_ReturnsAskName()
+    public async Task InterpretAsync_WhenScheduleAppointmentMissingName_ReturnsJsonErrors()
     {
         var llm = new Mock<ILlmClient>(MockBehavior.Strict);
         llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
@@ -321,7 +322,7 @@ public sealed class LlmToolOrchestratorTests
                     new LlmToolCallDto
                     {
                         Name = "schedule_appointment",
-                        ArgumentsJson = "{\"name\":\"\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"525555000000\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
+                        ArgumentsJson = "{\"name\":\"\",\"startTime\":\"2099-10-16T10:00:00-06:00\",\"followUpPhone\":\"525555000000\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
                     }
                 ]
             });
@@ -330,14 +331,28 @@ public sealed class LlmToolOrchestratorTests
         chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
 
-        var sut = CreateSut(llm: llm, chatHistory: chatHistory);
+        var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory, calendar: calendar);
 
         AiToolActionResultDto result = await sut.InterpretAsync(
             new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "agendar" },
             CancellationToken.None);
 
-        Assert.Equal("reply_message", result.ToolName);
-        Assert.Equal("¿A nombre de quién agendo la cita (nombre del paciente)?", result.ReplyMessage);
+        Assert.Equal("schedule_appointment", result.ToolName);
+        Assert.False(string.IsNullOrWhiteSpace(result.ArgumentsJson));
+        Assert.Null(result.CalendarEventResponse);
+
+        using JsonDocument doc = JsonDocument.Parse(result.ArgumentsJson);
+        Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
+
+        JsonElement errs = doc.RootElement.GetProperty("validation_errors");
+        Assert.True(errs.ValueKind == JsonValueKind.Array);
+        Assert.Contains(errs.EnumerateArray(), e =>
+            e.GetProperty("field").GetString() == "name" &&
+            e.GetProperty("code").GetString() == "REQUIRED");
+
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
     }
 
     [Fact]
@@ -353,7 +368,7 @@ public sealed class LlmToolOrchestratorTests
                     new LlmToolCallDto
                     {
                         Name = "schedule_appointment",
-                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"525555000000\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
+                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2099-10-16T10:00:00-06:00\",\"followUpPhone\":\"525555000000\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
                     }
                 ]
             });
@@ -363,6 +378,8 @@ public sealed class LlmToolOrchestratorTests
             .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
 
         var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
+        calendar.Setup(x => x.ValidateNoConflictAsync(It.IsAny<CreateCalendarEventRequestDto>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
         calendar.Setup(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()))
             .ReturnsAsync(new CreateCalendarEventResponseDto
             {

@@ -138,13 +138,22 @@ public sealed class AvailabilityServiceTests
         var resp = await sut.GetSuggestionsAsync(CancellationToken.None);
 
         Assert.NotNull(resp);
+        Assert.Equal(DefaultTimeZone, resp.TimeZone);
         Assert.True(resp.Suggestions.Count <= 2);
+
+        // Validación mínima de formato/consistencia.
+        foreach (var s in resp.Suggestions)
+        {
+            DateTimeOffset start = DateTimeOffset.Parse(s.StartDateTime);
+            DateTimeOffset end = DateTimeOffset.Parse(s.EndDateTime);
+            Assert.True(end > start);
+        }
 
         // Deben venir ordenadas.
         if (resp.Suggestions.Count == 2)
         {
-            DateTimeOffset s0 = DateTimeOffset.Parse(resp.Suggestions[0].Start);
-            DateTimeOffset s1 = DateTimeOffset.Parse(resp.Suggestions[1].Start);
+            DateTimeOffset s0 = DateTimeOffset.Parse(resp.Suggestions[0].StartDateTime);
+            DateTimeOffset s1 = DateTimeOffset.Parse(resp.Suggestions[1].StartDateTime);
             Assert.True(s0 <= s1);
         }
 

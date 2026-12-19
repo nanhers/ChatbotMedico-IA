@@ -83,10 +83,11 @@ public sealed class LlmToolOrchestratorTests
         var availability = new Mock<IAvailabilityService>(MockBehavior.Strict);
         var resp = new GetAvailabilityResponseDto
         {
+            TimeZone = "America/Mexico_City",
             Suggestions =
             [
-                new AvailabilitySuggestionDto { Date = "2026-12-15", Start = "09:00", End = "10:00" },
-                new AvailabilitySuggestionDto { Date = "2026-12-16", Start = "11:00", End = "12:30" }
+                new AvailabilitySuggestionDto { StartDateTime = "2026-12-15T09:00:00-06:00", EndDateTime = "2026-12-15T10:00:00-06:00" },
+                new AvailabilitySuggestionDto { StartDateTime = "2026-12-16T11:00:00-06:00", EndDateTime = "2026-12-16T12:30:00-06:00" }
             ]
         };
         availability.Setup(x => x.GetSuggestionsAsync(It.IsAny<CancellationToken>()))
@@ -120,6 +121,93 @@ public sealed class LlmToolOrchestratorTests
         Assert.NotNull(arg0);
         var secondRequest = (LlmRequestDto)arg0!;
         Assert.Contains(secondRequest.Messages, m => m.ToolName == "get_availability_slots" && m.ToolResponse is not null);
+
+        // Validar shape del tool-result (output.timeZone + suggestions[*].startDateTime/endDateTime)
+        LlmMessageDto toolMessage = secondRequest.Messages.First(m => m.ToolName == "get_availability_slots");
+        string toolJson = JsonSerializer.Serialize(toolMessage.ToolResponse);
+        using JsonDocument doc = JsonDocument.Parse(toolJson);
+
+        Assert.True(doc.RootElement.TryGetProperty("output", out JsonElement output));
+        Assert.Equal("America/Mexico_City", output.GetProperty("timeZone").GetString());
+
+        JsonElement suggestions = output.GetProperty("suggestions");
+        Assert.Equal(JsonValueKind.Array, suggestions.ValueKind);
+        Assert.Equal(2, suggestions.GetArrayLength());
+
+        JsonElement first = suggestions[0];
+        // Nota: ToolResponse se serializa con la policy default (PascalCase)
+        Assert.True(first.TryGetProperty("StartDateTime", out _));
+        Assert.True(first.TryGetProperty("EndDateTime", out _));
+        Assert.False(first.TryGetProperty("date", out _));
+        Assert.False(first.TryGetProperty("start", out _));
+        Assert.False(first.TryGetProperty("end", out _));
+    }
+
+    [Fact]
+    public async Task InterpretAsync_WhenGetAvailabilitySlotsToolCall_CrossesMidnight_AppendsExactToolResult()
+    {
+        var llm = new Mock<ILlmClient>(MockBehavior.Strict);
+
+        // Step 1: el LLM pide get_availability_slots
+        // Step 2: tras anexar tool-result, el LLM responde con reply_message
+        llm.SetupSequence(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "get_availability_slots", ArgumentsJson = "{}" }
+                ]
+            })
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = "{\"message\":\"ok\"}" }
+                ]
+            });
+
+        var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
+        chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+
+        var availability = new Mock<IAvailabilityService>(MockBehavior.Strict);
+        availability.Setup(x => x.GetSuggestionsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GetAvailabilityResponseDto
+            {
+                TimeZone = "America/Mexico_City",
+                Suggestions =
+                [
+                    new AvailabilitySuggestionDto
+                    {
+                        StartDateTime = "2026-12-19T23:00:00-06:00",
+                        EndDateTime = "2026-12-20T00:30:00-06:00"
+                    }
+                ]
+            });
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory, availability: availability);
+
+        await sut.InterpretAsync(
+            new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "horarios" },
+            CancellationToken.None);
+
+        object? arg0 = llm.Invocations[1].Arguments[0];
+        Assert.NotNull(arg0);
+        var secondRequest = (LlmRequestDto)arg0!;
+
+        LlmMessageDto toolMessage = secondRequest.Messages.First(m => m.ToolName == "get_availability_slots");
+        string toolJson = JsonSerializer.Serialize(toolMessage.ToolResponse);
+        using JsonDocument doc = JsonDocument.Parse(toolJson);
+
+        JsonElement output = doc.RootElement.GetProperty("output");
+        Assert.Equal("America/Mexico_City", output.GetProperty("timeZone").GetString());
+
+        JsonElement s0 = output.GetProperty("suggestions")[0];
+        // Nota: ToolResponse se serializa con la policy default (PascalCase)
+        Assert.Equal("2026-12-19T23:00:00-06:00", s0.GetProperty("StartDateTime").GetString());
+        Assert.Equal("2026-12-20T00:30:00-06:00", s0.GetProperty("EndDateTime").GetString());
     }
 
     [Fact]

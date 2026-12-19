@@ -105,11 +105,16 @@ public sealed class AvailabilityService : IAvailabilityService
             DateTimeOffset localStart = TimeZoneInfo.ConvertTime(it.Start, tz);
             DateTimeOffset localEnd = TimeZoneInfo.ConvertTime(it.End, tz);
 
+            // Validación interna: el rango debe ser consistente.
+            if (localEnd <= localStart)
+            {
+                throw new InvalidOperationException($"Rango de disponibilidad inválido: start={localStart:O} end={localEnd:O}");
+            }
+
             suggestions.Add(new AvailabilitySuggestionDto
             {
-                Date = localStart.ToString("yyyy-MM-dd"),
-                Start = localStart.ToString("O"),
-                End = localEnd.ToString("O")
+                StartDateTime = localStart.ToString("O"),
+                EndDateTime = localEnd.ToString("O")
             });
         }
 
@@ -120,6 +125,7 @@ public sealed class AvailabilityService : IAvailabilityService
 
         return new GetAvailabilityResponseDto
         {
+            TimeZone = calendarTimeZone,
             Suggestions = suggestions
         };
     }

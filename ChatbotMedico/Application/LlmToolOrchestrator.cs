@@ -495,6 +495,31 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             EndTime = start.Add(DefaultDuration).ToString("O")
         };
 
+        // Validar traslape antes de intentar crear el evento (tool no terminal).
+        try
+        {
+            await _calendarService.ValidateNoConflictAsync(createReq, ct);
+        }
+        catch (ChatbotMedico.Services.CalendarService.ScheduleConflictException ex)
+        {
+            _logger.LogInformation(ex, "Conflicto de agenda al validar traslape desde schedule_appointment.");
+
+            string errorJson = JsonSerializer.Serialize(new
+            {
+                success = false,
+                validation_errors = new[]
+                {
+                    new { field = "startTime", code = "SCHEDULE_CONFLICT", message = "Ese horario ya está ocupado.", input = args.StartTime }
+                }
+            });
+
+            return new AiToolActionResultDto
+            {
+                ToolName = toolName,
+                ArgumentsJson = errorJson
+            };
+        }
+
         CreateCalendarEventResponseDto created;
         try
         {
@@ -608,34 +633,6 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             errors.Add(new ScheduleAppointmentValidationError("dateOfBirth", "DOB_NOT_IN_PAST_OR_TODAY", "La fecha de nacimiento debe ser menor o igual a hoy.", dateOfBirth));
         }
 
-        // Traslape: solo si podemos construir el request.
-        // Nota: si ya hay errores de formato/required, no intentamos validar traslape.
-        if (errors.All(e => e.Code != "REQUIRED" && e.Code != "STARTTIME_INVALID" && e.Code != "APPOINTMENT_IN_PAST" && e.Code != "DOB_INVALID_FORMAT" && e.Code != "DOB_NOT_IN_PAST_OR_TODAY"))
-        {
-            if (startParsed && start > now)
-            {
-                CreateCalendarEventRequestDto createReq = new CreateCalendarEventRequestDto
-                {
-                    Name = args.Name,
-                    Phone = string.Empty, // no se usa para validar traslape
-                    FollowUpPhone = followUpPhoneDigits,
-                    ConsultationType = consultationType,
-                    ConsultationReason = isFirstVisit ? consultationReason : null,
-                    DateOfBirth = dateOfBirth,
-                    StartTime = start.ToString("O"),
-                    EndTime = start.Add(DefaultDuration).ToString("O")
-                };
-
-                try
-                {
-                    await _calendarService.ValidateNoConflictAsync(createReq, ct);
-                }
-                catch (ChatbotMedico.Services.CalendarService.ScheduleConflictException)
-                {
-                    errors.Add(new ScheduleAppointmentValidationError("startTime", "SCHEDULE_CONFLICT", "Ese horario ya está ocupado.", startTimeRaw));
-                }
-            }
-        }
 
         return errors;
     }

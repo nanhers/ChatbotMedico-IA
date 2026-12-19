@@ -309,11 +309,15 @@ public sealed class LlmToolOrchestratorTests
         Assert.Equal("No pude interpretar tu mensaje para agendar cita.", result.ReplyMessage);
     }
 
+
     [Fact]
-    public async Task InterpretAsync_WhenScheduleAppointmentMissingName_ReturnsJsonErrors()
+    public async Task InterpretAsync_WhenScheduleAppointmentReturnsValidationErrors_AppendsToolResultAndReturnsReplyMessageNextStep()
     {
         var llm = new Mock<ILlmClient>(MockBehavior.Strict);
-        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+
+        // Step 1: el LLM pide schedule_appointment
+        // Step 2: tras anexar tool-result (errores), el LLM responde con reply_message
+        llm.SetupSequence(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new LlmResponseDto
             {
                 Provider = "fake",
@@ -324,6 +328,14 @@ public sealed class LlmToolOrchestratorTests
                         Name = "schedule_appointment",
                         ArgumentsJson = "{\"name\":\"\",\"startTime\":\"2099-10-16T10:00:00-06:00\",\"followUpPhone\":\"525555000000\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
                     }
+                ]
+            })
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = "{\"message\":\"Te falta tu nombre, ¿me lo compartes?\"}" }
                 ]
             });
 
@@ -339,23 +351,19 @@ public sealed class LlmToolOrchestratorTests
             new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "agendar" },
             CancellationToken.None);
 
-        Assert.Equal("schedule_appointment", result.ToolName);
-        Assert.False(string.IsNullOrWhiteSpace(result.ArgumentsJson));
-        Assert.Null(result.CalendarEventResponse);
+        Assert.Equal("reply_message", result.ToolName);
+        Assert.Equal("Te falta tu nombre, ¿me lo compartes?", result.ReplyMessage);
 
-        using JsonDocument doc = JsonDocument.Parse(result.ArgumentsJson);
-        Assert.False(doc.RootElement.GetProperty("success").GetBoolean());
-
-        JsonElement errs = doc.RootElement.GetProperty("validation_errors");
-        Assert.True(errs.ValueKind == JsonValueKind.Array);
-        Assert.Contains(errs.EnumerateArray(), e =>
-            e.GetProperty("field").GetString() == "name" &&
-            e.GetProperty("code").GetString() == "REQUIRED");
+        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        object? arg0 = llm.Invocations[1].Arguments[0];
+        Assert.NotNull(arg0);
+        var secondRequest = (LlmRequestDto)arg0!;
+        Assert.Contains(secondRequest.Messages, m => m.ToolName == "schedule_appointment" && m.ToolResponse is not null);
 
         calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
     }
 
-    [Fact]
+[Fact]
     public async Task InterpretAsync_WhenScheduleAppointmentHappyPath_CallsCalendarAndReturnsCalendarResponse()
     {
         var llm = new Mock<ILlmClient>(MockBehavior.Strict);
@@ -396,6 +404,7 @@ public sealed class LlmToolOrchestratorTests
             new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "agendar" },
             CancellationToken.None);
 
+        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Once);
         Assert.Equal("schedule_appointment", result.ToolName);
         Assert.NotNull(result.CalendarEventResponse);
         Assert.Equal("evt_1", result.CalendarEventResponse!.EventId);

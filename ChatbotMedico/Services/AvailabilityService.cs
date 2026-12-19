@@ -155,14 +155,4 @@ public sealed class AvailabilityService : IAvailabilityService
         }
     }
 
-    public sealed class ValidationProblemException : Exception
-    {
-        public ValidationProblemException(Dictionary<string, string[]> errors)
-            : base("Datos inválidos")
-        {
-            Errors = errors;
-        }
-
-        public Dictionary<string, string[]> Errors { get; }
-    }
 }

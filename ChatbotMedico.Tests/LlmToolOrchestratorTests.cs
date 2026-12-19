@@ -6,6 +6,7 @@ using ChatbotMedico.DTOs.Calendar;
 using ChatbotMedico.DTOs.LLM;
 using ChatbotMedico.DTOs.Medicos;
 using ChatbotMedico.DTOs.Messaging;
+using System.Text.Json;
 using ChatbotMedico.DTOs.Sedes;
 using ChatbotMedico.Repository.Interfaces;
 using ChatbotMedico.Services.Interfaces;
@@ -308,11 +309,15 @@ public sealed class LlmToolOrchestratorTests
         Assert.Equal("No pude interpretar tu mensaje para agendar cita.", result.ReplyMessage);
     }
 
+
     [Fact]
-    public async Task InterpretAsync_WhenScheduleAppointmentMissingName_ReturnsAskName()
+    public async Task InterpretAsync_WhenScheduleAppointmentReturnsValidationErrors_AppendsToolResultAndReturnsReplyMessageNextStep()
     {
         var llm = new Mock<ILlmClient>(MockBehavior.Strict);
-        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+
+        // Step 1: el LLM pide schedule_appointment
+        // Step 2: tras anexar tool-result (errores), el LLM responde con reply_message
+        llm.SetupSequence(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new LlmResponseDto
             {
                 Provider = "fake",
@@ -321,8 +326,16 @@ public sealed class LlmToolOrchestratorTests
                     new LlmToolCallDto
                     {
                         Name = "schedule_appointment",
-                        ArgumentsJson = "{\"name\":\"\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"525555000000\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
+                        ArgumentsJson = "{\"name\":\"\",\"startTime\":\"2099-10-16T10:00:00-06:00\",\"followUpPhone\":\"525555000000\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
                     }
+                ]
+            })
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = "{\"message\":\"Te falta tu nombre, ¿me lo compartes?\"}" }
                 ]
             });
 
@@ -330,17 +343,27 @@ public sealed class LlmToolOrchestratorTests
         chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
 
-        var sut = CreateSut(llm: llm, chatHistory: chatHistory);
+        var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
+
+        var sut = CreateSut(llm: llm, chatHistory: chatHistory, calendar: calendar);
 
         AiToolActionResultDto result = await sut.InterpretAsync(
             new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "agendar" },
             CancellationToken.None);
 
         Assert.Equal("reply_message", result.ToolName);
-        Assert.Equal("¿A nombre de quién agendo la cita (nombre del paciente)?", result.ReplyMessage);
+        Assert.Equal("Te falta tu nombre, ¿me lo compartes?", result.ReplyMessage);
+
+        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        object? arg0 = llm.Invocations[1].Arguments[0];
+        Assert.NotNull(arg0);
+        var secondRequest = (LlmRequestDto)arg0!;
+        Assert.Contains(secondRequest.Messages, m => m.ToolName == "schedule_appointment" && m.ToolResponse is not null);
+
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
     }
 
-    [Fact]
+[Fact]
     public async Task InterpretAsync_WhenScheduleAppointmentHappyPath_CallsCalendarAndReturnsCalendarResponse()
     {
         var llm = new Mock<ILlmClient>(MockBehavior.Strict);
@@ -353,7 +376,7 @@ public sealed class LlmToolOrchestratorTests
                     new LlmToolCallDto
                     {
                         Name = "schedule_appointment",
-                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2026-10-16T10:00:00-06:00\",\"followUpPhone\":\"525555000000\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
+                        ArgumentsJson = "{\"name\":\"Juan Perez\",\"startTime\":\"2099-10-16T10:00:00-06:00\",\"followUpPhone\":\"525555000000\",\"consultationType\":\"SUBS\",\"dateOfBirth\":\"1990-01-01\"}"
                     }
                 ]
             });
@@ -363,6 +386,8 @@ public sealed class LlmToolOrchestratorTests
             .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
 
         var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
+        calendar.Setup(x => x.ValidateNoConflictAsync(It.IsAny<CreateCalendarEventRequestDto>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
         calendar.Setup(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()))
             .ReturnsAsync(new CreateCalendarEventResponseDto
             {
@@ -379,6 +404,7 @@ public sealed class LlmToolOrchestratorTests
             new AiInterpretRequestDto { PhoneNumber = "525555000000", Text = "agendar" },
             CancellationToken.None);
 
+        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Once);
         Assert.Equal("schedule_appointment", result.ToolName);
         Assert.NotNull(result.CalendarEventResponse);
         Assert.Equal("evt_1", result.CalendarEventResponse!.EventId);
@@ -388,7 +414,10 @@ public sealed class LlmToolOrchestratorTests
             r.Phone == "525555000000" &&
             r.FollowUpPhone == "525555000000" &&
             r.ConsultationType == "SUBS" &&
-            r.DateOfBirth == "1990-01-01")), Times.Once);
+            r.ConsultationReason == null &&
+            r.DateOfBirth == "1990-01-01" &&
+            DateTimeOffset.Parse(r.StartTime!) == DateTimeOffset.Parse("2099-10-16T10:00:00-06:00") &&
+            DateTimeOffset.Parse(r.EndTime!) == DateTimeOffset.Parse("2099-10-16T10:45:00-06:00"))), Times.Once);
     }
 
     [Fact]

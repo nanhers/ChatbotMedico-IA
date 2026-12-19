@@ -208,6 +208,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                 {
                     ["output"] = new Dictionary<string, object>
                     {
+                        ["timeZone"] = toolResult.AvailabilityResponse?.TimeZone ?? string.Empty,
                         ["suggestions"] = toolResult.AvailabilityResponse?.Suggestions ?? new List<ChatbotMedico.DTOs.Availability.AvailabilitySuggestionDto>()
                     }
                 });
@@ -322,7 +323,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                       "    <tools_available>\n" +
                       "        (1) schedule_appointment: Registra una NUEVA cita en Google Calendar solo tras haber enviado el resumen y recibido confirmación explícita del usuario. No valides fechas, traslapes ni disponibilidad por tu cuenta; el backend valida todo y puede devolver un JSON con success=false y validation_errors.\n" +
                       "        (2) get_official_faq: No terminal. Obtiene en tiempo real catalog_xml con datos vigentes de sede, consultorio, horario, doctora, especialidad y métodos de pago.\n" +
-                      "        (3) get_availability_slots: No terminal. Devuelve las ventanas de tiempo disponibles más próximas a hoy (output.suggestions) en la agenda de la Dra. Geraldine Villanueva. Cada elemento es un rango continuo (hora de inicio y hora de fin), NO una hora fija de cita. REGLA CRÍTICA: Debes mostrar el 100% de las ventanas devueltas sin omitir, resumir, agrupar, fusionar ni truncar ninguna.\n" +
+                      "        (3) get_availability_slots: No terminal. Devuelve las ventanas de tiempo disponibles más próximas a hoy (output.suggestions) en la agenda de la Dra. Geraldine Villanueva. Cada elemento es un rango continuo (startDateTime a endDateTime, con fecha+hora completas). Los timestamps vienen en ISO-8601 con offset y una ventana puede cruzar medianoche (día distinto entre inicio y fin). REGLA CRÍTICA: Debes mostrar el 100% de las ventanas devueltas sin omitir, resumir, agrupar, fusionar ni truncar ninguna.\n" +
                       "        (4) get_upcoming_appointments: No terminal. Devuelve las próximas citas del remitente (output.appointments) para enumerarlas con reply_message.\n" +
                       "        (5) reply_message: Terminal. Envía SIEMPRE un mensaje amable, claro y cotidiano por WhatsApp al paciente: pedir datos faltantes, mostrar el resumen para confirmar, traducir errores de schedule_appointment a lenguaje natural, o mostrar FAQ, rangos o citas.\n" +
                       "    </tools_available>\n" +
@@ -395,7 +396,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             new LlmToolDefinitionDto
             {
                 Name = "get_availability_slots",
-                Description = "Obtiene las ventanas continuas de tiempo disponibles (suggestions) más próximas a la fecha de hoy en la agenda de la Dra. Geraldine Villanueva. Son rangos (inicio a fin), no horas fijas. El asistente debe mostrar TODAS las ventanas sin omitir, fusionar ni subdividir ninguna, y pedir al paciente elegir una hora dentro de ellas.",
+                Description = "Obtiene las ventanas continuas de tiempo disponibles (suggestions) más próximas a la fecha de hoy en la agenda de la Dra. Geraldine Villanueva. output.timeZone es la zona horaria del calendario. Cada sugerencia trae startDateTime y endDateTime (fecha+hora completas) en ISO-8601 con offset; una ventana puede cruzar medianoche. Son rangos (inicio a fin), no horas fijas. El asistente debe mostrar TODAS las ventanas sin omitir, fusionar ni subdividir ninguna, y pedir al paciente elegir una hora dentro de ellas.",
                 ParametersJsonSchema = GetAvailabilitySlotsArgsJsonSchema
             },
             new LlmToolDefinitionDto

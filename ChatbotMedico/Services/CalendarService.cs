@@ -2,7 +2,6 @@ using ChatbotMedico.Client.CalendarClient.Interfaces;
 using ChatbotMedico.DTOs.Calendar;
 using ChatbotMedico.Repository.Interfaces;
 using ChatbotMedico.Services.Interfaces;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
 
 namespace ChatbotMedico.Services;
@@ -36,7 +35,12 @@ public sealed class CalendarService : ICalendarService
         Dictionary<string, string[]> errors = ValidateCreateRequest(request, out string summary, out string description, out DateTimeOffset start, out DateTimeOffset end);
         if (errors.Count > 0)
         {
-            throw new ValidationProblemException(errors);
+            // Mostrar exactamente qué falló (sin clases nuevas)
+            string details = string.Join(
+                "; ",
+                errors.Select(kvp => $"{kvp.Key}: {string.Join(" | ", kvp.Value)}"));
+
+            throw new ArgumentException(details, nameof(request));
         }
 
         string calendarTimeZone = await ResolveCalendarTimeZoneOrThrowAsync(_calendarId);
@@ -69,18 +73,12 @@ public sealed class CalendarService : ICalendarService
 
         if (start < minAllowedStartLocal)
         {
-            throw new ValidationProblemException(new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["start_time"] = [$"start_time no puede estar en el pasado (tolerancia {PastDateGraceSeconds}s)."]
-            });
+            throw new ArgumentOutOfRangeException(nameof(request.StartTime), $"start_time no puede estar en el pasado (tolerancia {PastDateGraceSeconds}s)." );
         }
 
         if (end < minAllowedStartLocal)
         {
-            throw new ValidationProblemException(new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["end_time"] = [$"end_time no puede estar en el pasado (tolerancia {PastDateGraceSeconds}s)."]
-            });
+            throw new ArgumentOutOfRangeException(nameof(request.EndTime), $"end_time no puede estar en el pasado (tolerancia {PastDateGraceSeconds}s)." );
         }
 
         await ValidateNoConflictCoreAsync(start, end, calendarTimeZone);
@@ -111,7 +109,12 @@ public sealed class CalendarService : ICalendarService
         Dictionary<string, string[]> errors = ValidateCreateRequest(request, out _, out _, out DateTimeOffset start, out DateTimeOffset end);
         if (errors.Count > 0)
         {
-            throw new ValidationProblemException(errors);
+            // Mostrar exactamente qué falló (sin clases nuevas)
+            string details = string.Join(
+                "; ",
+                errors.Select(kvp => $"{kvp.Key}: {string.Join(" | ", kvp.Value)}"));
+
+            throw new ArgumentException(details, nameof(request));
         }
 
         string calendarTimeZone = await ResolveCalendarTimeZoneOrThrowAsync(_calendarId);
@@ -140,10 +143,7 @@ public sealed class CalendarService : ICalendarService
     {
         if (string.IsNullOrWhiteSpace(phone))
         {
-            throw new ValidationProblemException(new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["phone"] = ["phone es obligatorio."]
-            });
+            throw new ArgumentException("phone es obligatorio.", nameof(phone));
         }
 
         var medico = await _medicosRepository.GetSingleAsync(ct);
@@ -258,11 +258,8 @@ public sealed class CalendarService : ICalendarService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "No se pudo resolver la zona horaria del calendario. calendarId={CalendarId}", calendarId);
-            throw new ValidationProblemException(new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
-            {
-                ["calendar_time_zone"] = ["No se pudo resolver la zona horaria del calendario."]
-            });
+            _logger.LogError(ex, "------ No se pudo resolver la zona horaria del calendario. calendarId={CalendarId}", calendarId);
+            throw;
         }
     }
 
@@ -372,17 +369,6 @@ public sealed class CalendarService : ICalendarService
         }
 
         return errors;
-    }
-
-    public sealed class ValidationProblemException : Exception
-    {
-        public ValidationProblemException(Dictionary<string, string[]> errors)
-            : base("Datos inválidos")
-        {
-            Errors = errors;
-        }
-
-        public Dictionary<string, string[]> Errors { get; }
     }
 
     public sealed class ScheduleConflictException : Exception

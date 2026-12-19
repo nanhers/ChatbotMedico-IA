@@ -79,7 +79,7 @@ public sealed class CalendarServiceTests
     }
 
     [Fact]
-    public async Task CreateEventAsync_WhenStartIsAfterOrEqualEnd_ThrowsValidationProblemException()
+    public async Task CreateEventAsync_WhenStartIsAfterOrEqualEnd_ThrowsArgumentException()
     {
         var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
         var sut = CreateSut(clientMock);
@@ -96,11 +96,11 @@ public sealed class CalendarServiceTests
             TimeZone = null
         };
 
-        await Assert.ThrowsAsync<CalendarService.ValidationProblemException>(() => sut.CreateEventAsync(req));
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.CreateEventAsync(req));
     }
 
     [Fact]
-    public async Task CreateEventAsync_WhenFollowUpPhoneIsMissing_ThrowsValidationProblemException_AndDoesNotCallClient()
+    public async Task CreateEventAsync_WhenFollowUpPhoneIsMissing_ThrowsArgumentException_AndDoesNotCallClient()
     {
         var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
         var sut = CreateSut(clientMock);
@@ -119,14 +119,14 @@ public sealed class CalendarServiceTests
             TimeZone = null
         };
 
-        await Assert.ThrowsAsync<CalendarService.ValidationProblemException>(() => sut.CreateEventAsync(req));
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.CreateEventAsync(req));
 
         clientMock.Verify(c => c.ListEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
         clientMock.Verify(c => c.CreateEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
     }
 
     [Fact]
-    public async Task CreateEventAsync_WhenStartIsInPast_ThrowsValidationProblemException_AndDoesNotCallClient()
+    public async Task CreateEventAsync_WhenStartIsInPast_ThrowsArgumentOutOfRangeException_AndDoesNotCallClient()
     {
         var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
 
@@ -150,7 +150,7 @@ public sealed class CalendarServiceTests
             TimeZone = null
         };
 
-        await Assert.ThrowsAsync<CalendarService.ValidationProblemException>(() => sut.CreateEventAsync(req));
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => sut.CreateEventAsync(req));
 
         clientMock.Verify(c => c.ListEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
         clientMock.Verify(c => c.CreateEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
@@ -292,7 +292,7 @@ public sealed class CalendarServiceTests
     }
 
     [Fact]
-    public async Task CreateEventAsync_WhenFirstVisitWithoutConsultationReason_ThrowsValidationProblemException()
+    public async Task CreateEventAsync_WhenFirstVisitWithoutConsultationReason_ThrowsArgumentException()
     {
         var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
         var sut = CreateSut(clientMock);
@@ -313,8 +313,7 @@ public sealed class CalendarServiceTests
             TimeZone = null
         };
 
-        var ex = await Assert.ThrowsAsync<CalendarService.ValidationProblemException>(() => sut.CreateEventAsync(req));
-        Assert.True(ex.Errors.ContainsKey("consultation_reason"));
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.CreateEventAsync(req));
 
         clientMock.Verify(c => c.ListEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
         clientMock.Verify(c => c.CreateEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);

@@ -82,9 +82,26 @@ public sealed class ScheduleAppointmentValidationTests
 
     private static Mock<IChatHistoryService> SetupEmptyHistory()
     {
+        // Para schedule_appointment ahora se requiere que el historial indique que el asistente
+        // envió el resumen con la pregunta de confirmación, antes de poder agendar.
         var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
         chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
+            .ReturnsAsync(new ChatHistoryConversationDto
+            {
+                Messages =
+                [
+                    new ChatHistoryMessageDto
+                    {
+                        Role = "model",
+                        Text = "Resumen de tu cita. ¿Confirmas que estos datos son correctos para agendar tu cita?"
+                    },
+                    new ChatHistoryMessageDto
+                    {
+                        Role = "user",
+                        Text = "sí"
+                    }
+                ]
+            });
         return chatHistory;
     }
 

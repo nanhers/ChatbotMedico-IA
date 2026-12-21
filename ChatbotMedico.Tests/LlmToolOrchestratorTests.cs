@@ -392,7 +392,7 @@ public sealed class LlmToolOrchestratorTests
     {
         var llm = new Mock<ILlmClient>(MockBehavior.Strict);
         llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new LlmResponseDto { Provider = "fake", ToolCalls = [] });
+            .ReturnsAsync(new LlmResponseDto { Provider = "fake", ToolCalls = [], Text = "texto" });
 
         var chatHistory = new Mock<IChatHistoryService>(MockBehavior.Strict);
         chatHistory.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -420,7 +420,7 @@ public sealed class LlmToolOrchestratorTests
             CancellationToken.None);
 
         Assert.Equal(string.Empty, result.ToolName);
-        Assert.Equal("No pude interpretar tu mensaje.", result.ReplyMessage);
+        Assert.Equal("texto", result.ReplyMessage);
     }
 
     [Fact]

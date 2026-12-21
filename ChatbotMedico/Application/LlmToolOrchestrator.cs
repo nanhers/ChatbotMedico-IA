@@ -116,11 +116,18 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             LlmToolCallDto? toolCall = response.ToolCalls.FirstOrDefault();
             if (toolCall is null || string.IsNullOrWhiteSpace(toolCall.Name))
             {
+                if (string.IsNullOrWhiteSpace(response.Text))
+                {
+                    throw new InvalidOperationException(
+                        "LLM response sin tool-calls y sin texto (contrato inválido).",
+                        new ArgumentException(nameof(response.Text)));
+                }
+
                 return new AiToolActionResultDto
                 {
                     ToolName = string.Empty,
                     ArgumentsJson = string.Empty,
-                    ReplyMessage = "No pude interpretar tu mensaje."
+                    ReplyMessage = response.Text
                 };
             }
 

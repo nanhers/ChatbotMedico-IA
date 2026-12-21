@@ -98,10 +98,10 @@ public sealed class GeminiLlmClient : ILlmClient
 
         LlmResponseDto dto = new LlmResponseDto
         {
-            Provider = _model
+            Provider = _model,
+            ToolCalls = ExtractFunctionCalls(response),
+            Text = response.Text
         };
-
-        dto.ToolCalls = ExtractFunctionCalls(response);
 
         return dto;
     }

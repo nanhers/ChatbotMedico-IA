@@ -161,6 +161,12 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                             "No se pudo parsear ArgumentsJson de schedule_appointment para anexarlo como tool-result. args={ArgsJson}",
                             toolResult.ArgumentsJson);
 
+                        _logger.LogError(
+                            "No se pudo interpretar el mensaje. Tool={Tool}. Razón={Reason}. phone={Phone}",
+                            toolName,
+                            "La respuesta del tool no se pudo leer",
+                            phoneDigits);
+
                         return new AiToolActionResultDto
                         {
                             ToolName = "reply_message",
@@ -245,6 +251,12 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             }
 
             // Unknown tool => fallback
+            _logger.LogError(
+                "No se pudo interpretar el mensaje. Tool={Tool}. Razón={Reason}. phone={Phone}",
+                toolName,
+                "Tool no reconocido",
+                phoneDigits);
+
             return new AiToolActionResultDto
             {
                 ToolName = toolName,

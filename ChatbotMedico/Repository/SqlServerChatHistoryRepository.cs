@@ -183,10 +183,17 @@ WHERE PhoneDigits = @PhoneDigits;";
 SELECT Seq, Role, Content, CreatedAtUtc
 FROM {MessagesTable}
 WHERE PhoneDigits = @PhoneDigits
+  AND CreatedAtUtc >= @StartUtc
+  AND CreatedAtUtc <  @EndUtc
 ORDER BY Seq;";
 
         await using var cmd = new SqlCommand(sql, conn);
         cmd.Parameters.Add(new SqlParameter("@PhoneDigits", SqlDbType.VarChar, 32) { Value = phoneDigits });
+
+        DateTime startUtc = DateTime.UtcNow.Date;
+        DateTime endUtc = startUtc.AddDays(1);
+        cmd.Parameters.Add(new SqlParameter("@StartUtc", SqlDbType.DateTime2) { Value = startUtc });
+        cmd.Parameters.Add(new SqlParameter("@EndUtc", SqlDbType.DateTime2) { Value = endUtc });
 
         await using var reader = await cmd.ExecuteReaderAsync(ct);
 

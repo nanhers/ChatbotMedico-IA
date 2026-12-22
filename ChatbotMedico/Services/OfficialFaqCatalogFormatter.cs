@@ -21,15 +21,6 @@ public static class OfficialFaqCatalogFormatter
             .Append(EscapeAttr(generatedAtDay))
             .Append("\">\n");
 
-        sb.Append("  <sede id=\"")
-            .Append(EscapeAttr(sede.Id.ToString()))
-            .Append("\" name=\"")
-            .Append(EscapeAttr(sede.Name))
-            .Append("\">\n");
-        sb.Append("    <address>").Append(EscapeText(sede.Address)).Append("</address>\n");
-        sb.Append("    <google_maps_url>").Append(EscapeText(sede.GoogleMapsUrl ?? string.Empty)).Append("</google_maps_url>\n");
-        sb.Append("  </sede>\n");
-
         sb.Append("  <medico id=\"")
             .Append(EscapeAttr(medico.Id.ToString()))
             .Append("\" sede_id=\"")
@@ -37,7 +28,10 @@ public static class OfficialFaqCatalogFormatter
             .Append("\">\n");
         sb.Append("    <nombre>").Append(EscapeText(medico.Nombre)).Append("</nombre>\n");
         sb.Append("    <especialidad>").Append(EscapeText(medico.Especialidad)).Append("</especialidad>\n");
-        sb.Append("    <descripcion_consultorio>").Append(EscapeText(medico.DescripcionConsultorio)).Append("</descripcion_consultorio>\n");
+
+        var ubicacion = $"hospital: {sede.Name}, dirección: {sede.Address}, google_maps_url: {sede.GoogleMapsUrl}, consultorio: {medico.DescripcionConsultorio}";
+        sb.Append("    <ubicacion>").Append(EscapeText(ubicacion)).Append("</ubicacion>\n");
+
         sb.Append("    <descripcion_horario>").Append(EscapeText(medico.DescripcionHorario)).Append("</descripcion_horario>\n");
         sb.Append("    <metodos_pago>").Append(EscapeText(medico.MetodosPago)).Append("</metodos_pago>\n");
         sb.Append("  </medico>\n");
@@ -47,7 +41,7 @@ public static class OfficialFaqCatalogFormatter
         sb.Append("  </join_rules>\n");
 
         sb.Append("  <response_rules>\n");
-        sb.Append("    Responde solo con esta información y solo para estas FAQ permitidas: horario, consultorio, ubicación/sedes, doctora, especialidad y métodos de pago.\n");
+        sb.Append("    Responde solo con esta información y solo para estas FAQ permitidas: horario, ubicación y métodos de pago.\n");
         sb.Append("    Si el usuario pregunta algo fuera de esa lista, o no se puede debes responder estrictamente usando reply_message con este mensaje exacto: \\\"Disculpa, por ahora solo puedo ayudarte a agendar, cancelar o reprogramar una cita, y responder consultas sobre horario, consultorio, ubicación/sedes, doctora, especialidad y métodos de pago. ¿En qué te puedo apoyar?\\.\n");
         sb.Append("  </response_rules>\n");
 

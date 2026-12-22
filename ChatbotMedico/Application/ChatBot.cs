@@ -181,16 +181,8 @@ public class ChatBot
                             }
                             else
                             {
-                                const string reply = "No pude interpretar tu mensaje para agendar cita.";
-
-                                _logger.LogError(
-                                    "No se pudo interpretar el mensaje. Tool={Tool}. Razón={Reason}. phone={Phone}",
-                                    action.ToolName,
-                                    "Tool no terminal",
-                                    NormalizePhoneDigits(from));
-
-                                await PersistModelReplyAsync(from, reply, ct);
-                                await _messageClient.SendTextAsync(from, reply, ct);
+                                await PersistModelReplyAsync(from, action.ReplyMessage ?? string.Empty, ct);
+                                await _messageClient.SendTextAsync(from, action.ReplyMessage ?? string.Empty, ct);
                             }
                         }
                     }

@@ -1,6 +1,8 @@
 using ChatbotMedico.DTOs.Messaging;
 using ChatbotMedico.Repository.Interfaces;
 using Google.Cloud.Firestore;
+using System;
+using System.Linq;
 
 namespace ChatbotMedico.Repository;
 
@@ -49,10 +51,18 @@ public sealed class FirestoreChatHistoryRepository : IChatHistoryRepository
                 messages = new List<ChatHistoryMessageDto>();
             }
 
+            DateTime todayUtc = DateTime.UtcNow.Date;
+            DateTime tomorrowUtc = todayUtc.AddDays(1);
+
+            List<ChatHistoryMessageDto> filtered = messages
+                .Where(m => m.Timestamp.ToDateTime().ToUniversalTime() >= todayUtc
+                            && m.Timestamp.ToDateTime().ToUniversalTime() < tomorrowUtc)
+                .ToList();
+
             return new ChatHistoryConversationDto
             {
                 PhoneNumber = phone,
-                Messages = messages
+                Messages = filtered
             };
         }
         catch (Exception ex)

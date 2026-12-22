@@ -987,6 +987,8 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
         string generatedAtDay = nowLocal.ToString("yyyy-MM-dd");
         string catalogXml = ChatbotMedico.Services.OfficialFaqCatalogFormatter.FormatV1(generatedAtDay, sede, medico);
 
+        _logger.LogInformation("get_official_faq result catalog_xml: {CatalogXml}", catalogXml);
+
         return new Dictionary<string, object>
         {
             ["output"] = new Dictionary<string, object>

@@ -61,7 +61,7 @@ public sealed class AvailabilityService : IAvailabilityService
 
         string calendarTimeZone = await ResolveCalendarTimeZoneOrDefaultAsync(_calendarId);
 
-        DateTimeOffset windowStart = DateTimeOffset.UtcNow;
+        DateTimeOffset windowStart = DateTimeOffset.UtcNow.AddMinutes(15);
         DateTimeOffset windowEnd = windowStart.AddDays(medico.VentanaAgendamientoDias.Value);
         TimeSpan minDuration = TimeSpan.FromMinutes(medico.DuracionConsultaMinutos.Value);
 

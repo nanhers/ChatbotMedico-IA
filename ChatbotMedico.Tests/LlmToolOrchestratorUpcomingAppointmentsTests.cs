@@ -159,7 +159,7 @@ public sealed class LlmToolOrchestratorUpcomingAppointmentsTests
         Assert.Equal("reply_message", result.ToolName);
         Assert.Equal(
             "No encontré una cita vigente a tu número, por lo que no puedo continuar con esta solicitud. " +
-            "Si necesitas asistencia o requieres validar tus datos, puedes comunicarte directamente con nuestra asistente Ana al 55 1234 5678 (L-V 9:00 a 18:00).",
+            "Si necesitas asistencia o requieres validar tus datos, puedes comunicarte directamente con nuestra asistente *Ana* al *55 1234 5678* (L-V 9:00 a 18:00).",
             result.ReplyMessage);
 
         calendar.Verify(x => x.GetUpcomingAppointmentsByPhoneAsync("525555000000", It.IsAny<CancellationToken>()), Times.Once);

@@ -892,15 +892,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                 string telefonos = personal?.DescripcionTelefonosAtencion?.Trim() ?? string.Empty;
                 string horario = personal?.DescripcionHorario?.Trim() ?? string.Empty;
 
-                string reply =
-                    "No encontré una cita vigente a tu número, por lo que no puedo continuar con esta solicitud. " +
-                    "Si necesitas asistencia o requieres validar tus datos, puedes comunicarte directamente con nuestra asistente " +
-                    nombre +
-                    " al " +
-                    telefonos +
-                    " (" +
-                    horario +
-                    ").";
+                string reply = BuildNoUpcomingAppointmentsReply(nombre, telefonos, horario);
 
                 return new AiToolActionResultDto
                 {
@@ -970,6 +962,44 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                 ReplyMessage = "En este momento no puedo consultar tus próximas citas. Por favor, intenta nuevamente más tarde."
             };
         }
+    }
+
+    private static string BuildNoUpcomingAppointmentsReply(string nombre, string telefonos, string horario)
+    {
+        string nombreNorm = nombre?.Trim() ?? string.Empty;
+        string telefonosNorm = telefonos?.Trim() ?? string.Empty;
+        string horarioNorm = horario?.Trim() ?? string.Empty;
+
+        const string prefix = "No encontré una cita vigente a tu número, por lo que no puedo continuar con esta solicitud. " +
+                              "Si necesitas asistencia o requieres validar tus datos, puedes comunicarte directamente con nuestra asistente";
+
+        // Nombre (opcional)
+        string nombreFragment = string.IsNullOrWhiteSpace(nombreNorm)
+            ? string.Empty
+            : " *" + nombreNorm + "*";
+
+        // Teléfonos (gobierna también el horario)
+        if (string.IsNullOrWhiteSpace(telefonosNorm))
+        {
+            return (prefix + nombreFragment + ".").Replace("  ", " ");
+        }
+
+        string telefonosFragment = " al *" + telefonosNorm + "*";
+
+        // Horario (solo si hay teléfonos)
+        string horarioFragment = string.IsNullOrWhiteSpace(horarioNorm)
+            ? string.Empty
+            : " (" + horarioNorm + ")";
+
+        string reply = prefix + nombreFragment + telefonosFragment + horarioFragment + ".";
+
+        // Seguridad extra: evitar dobles espacios si se omitió nombre
+        while (reply.Contains("  ", StringComparison.Ordinal))
+        {
+            reply = reply.Replace("  ", " ");
+        }
+
+        return reply;
     }
 
     private async Task<Dictionary<string, object>> ExecuteGetOfficialFaqToolCallAsync(CancellationToken ct)

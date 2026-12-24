@@ -6,6 +6,8 @@ public interface ICalendarService
 {
     Task<CreateCalendarEventResponseDto> CreateEventAsync(CreateCalendarEventRequestDto request);
 
+    Task CancelEventAsync(string eventId, CancellationToken ct);
+
     /// <summary>
     /// Valida que el intervalo solicitado no se traslape con eventos existentes.
     /// No crea ningún evento.

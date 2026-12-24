@@ -14,6 +14,8 @@ public interface ICalendarClient
 {
     Task<string> GetCalendarTimeZoneAsync(string calendarId);
 
+    Task DeleteEventAsync(string calendarId, string eventId, bool sendNotifications, CancellationToken ct);
+
     Task<IReadOnlyList<CalendarEventInfo>> ListEventsAsync(
         string calendarId,
         DateTimeOffset windowStart,

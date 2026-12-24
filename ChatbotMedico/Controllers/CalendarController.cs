@@ -62,4 +62,30 @@ public sealed class CalendarController : ControllerBase
             return StatusCode(500);
         }
     }
+
+    [HttpDelete("appointments/{eventId}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> CancelAppointment([FromRoute] string eventId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(eventId))
+            return BadRequest();
+
+        try
+        {
+            await _calendarService.CancelEventAsync(eventId, ct);
+            return NoContent();
+        }
+        catch (ArgumentException)
+        {
+            return BadRequest();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error cancelando cita desde API.");
+            return StatusCode(500);
+        }
+    }
 }

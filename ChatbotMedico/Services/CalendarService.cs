@@ -209,6 +209,7 @@ public sealed class CalendarService : ICalendarService
 
             mapped.Add(new UpcomingAppointmentDto
             {
+                EventId = ev.EventId ?? string.Empty,
                 Name = ExtractNameFromSummaryOrFallback(ev.Summary),
                 StartTime = ev.Interval.Start.ToString("O"),
                 EndTime = ev.Interval.End.ToString("O")

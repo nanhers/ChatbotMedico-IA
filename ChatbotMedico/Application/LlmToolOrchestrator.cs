@@ -911,11 +911,21 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             }
 
             var sb = new System.Text.StringBuilder();
-            sb.Append("Aquí tienes las próximas ")
-              .Append(appointments.Count)
-              .Append(" citas agendadas con la ")
-              .Append(medico.Nombre)
-              .Append(": ✅");
+
+            if (appointments.Count == 1)
+            {
+                sb.Append("Aquí tienes la próxima cita agendada con la ")
+                  .Append(medico.Nombre)
+                  .Append(": ✅");
+            }
+            else
+            {
+                sb.Append("Aquí tienes las próximas ")
+                  .Append(appointments.Count)
+                  .Append(" citas agendadas con la ")
+                  .Append(medico.Nombre)
+                  .Append(": ✅");
+            }
 
             // Enumeración 1..N
             for (int i = 0; i < appointments.Count; i++)

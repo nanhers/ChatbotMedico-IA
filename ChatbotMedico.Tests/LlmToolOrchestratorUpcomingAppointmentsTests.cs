@@ -22,14 +22,22 @@ public sealed class LlmToolOrchestratorUpcomingAppointmentsTests
     {
         var llm = new Mock<ILlmClient>(MockBehavior.Strict);
 
-        // El backend debe responder directo con reply_message (sin segundo step)
-        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+        // El tool-loop debe anexar tool-result y luego pedir reply_message
+        llm.SetupSequence(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new LlmResponseDto
             {
                 Provider = "fake",
                 ToolCalls =
                 [
                     new LlmToolCallDto { Name = "get_upcoming_appointments", ArgumentsJson = "{}" }
+                ]
+            })
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = "{\"message\":\"ok\"}" }
                 ]
             });
 
@@ -87,22 +95,13 @@ public sealed class LlmToolOrchestratorUpcomingAppointmentsTests
 
         Assert.Equal("reply_message", result.ToolName);
 
-        Assert.Equal(
-            "Aquí tienes la próxima cita agendada con la Dra. Geraldine: ✅\r\n\r\n" +
-            "1. 👤 Juan Perez\r\n" +
-            " 📅 Domingo 20 de diciembre de 2026\r\n" +
-            " ⏰ 10:00 hrs.\r\n\r\n" +
-            "📍 Ubicación: Consultorio 1.\r\n" +
-            "🗺️ Cómo llegar: https://maps.example.invalid\r\n" +
-            "Nota importante: Para aprovechar al máximo la consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes *impresos* y tus recetas médicas anteriores.",
-            result.ReplyMessage);
-
+        // El texto lo arma el LLM; aquí solo validamos que NO se filtren IDs internos.
         Assert.DoesNotContain("evt-123", result.ReplyMessage);
 
         calendar.Verify(x => x.GetUpcomingAppointmentsByPhoneAsync("525555000000", It.IsAny<CancellationToken>()), Times.Once);
 
-        // Solo debe llamarse al LLM una vez (no hay segundo step)
-        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Once);
+        // Debe llamarse al LLM dos veces (tool + reply)
+        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]
@@ -110,13 +109,21 @@ public sealed class LlmToolOrchestratorUpcomingAppointmentsTests
     {
         var llm = new Mock<ILlmClient>(MockBehavior.Strict);
 
-        llm.Setup(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
+        llm.SetupSequence(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new LlmResponseDto
             {
                 Provider = "fake",
                 ToolCalls =
                 [
                     new LlmToolCallDto { Name = "get_upcoming_appointments", ArgumentsJson = "{}" }
+                ]
+            })
+            .ReturnsAsync(new LlmResponseDto
+            {
+                Provider = "fake",
+                ToolCalls =
+                [
+                    new LlmToolCallDto { Name = "reply_message", ArgumentsJson = "{\"message\":\"ok\"}" }
                 ]
             });
 
@@ -181,15 +188,12 @@ public sealed class LlmToolOrchestratorUpcomingAppointmentsTests
 
         Assert.Equal("reply_message", result.ToolName);
 
-        Assert.StartsWith("Aquí tienes las próximas 2 citas agendadas con la Dra. Geraldine: ✅", result.ReplyMessage);
-        Assert.Contains("\r\n\r\n1. 👤 Juan Perez\r\n", result.ReplyMessage);
-        Assert.Contains("\r\n\r\n2. 👤 Maria Lopez\r\n", result.ReplyMessage);
-
+        // El texto lo arma el LLM; aquí solo validamos que NO se filtren IDs internos.
         Assert.DoesNotContain("evt-123", result.ReplyMessage);
         Assert.DoesNotContain("evt-456", result.ReplyMessage);
 
         calendar.Verify(x => x.GetUpcomingAppointmentsByPhoneAsync("525555000000", It.IsAny<CancellationToken>()), Times.Once);
-        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Once);
+        llm.Verify(x => x.GetResponseAsync(It.IsAny<LlmRequestDto>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
     [Fact]

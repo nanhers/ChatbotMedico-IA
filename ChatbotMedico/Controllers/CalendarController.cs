@@ -63,6 +63,38 @@ public sealed class CalendarController : ControllerBase
         }
     }
 
+    [HttpPatch("appointments/{eventId}/reschedule")]
+    [ProducesResponseType(typeof(RescheduleCalendarEventResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> RescheduleAppointment(
+        [FromRoute] string eventId,
+        [FromBody] RescheduleCalendarEventRequestDto request,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(eventId) || request is null)
+        {
+            return BadRequest();
+        }
+
+        request.EventId = eventId;
+
+        try
+        {
+            RescheduleCalendarEventResponseDto updated = await _calendarService.RescheduleEventAsync(request, ct);
+            return Ok(updated);
+        }
+        catch (ArgumentException)
+        {
+            return BadRequest();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error reprogramando cita desde API.");
+            return StatusCode(500);
+        }
+    }
+
     [HttpDelete("appointments/{eventId}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

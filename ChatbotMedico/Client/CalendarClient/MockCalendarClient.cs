@@ -6,6 +6,49 @@ public sealed class MockCalendarClient : ICalendarClient
 {
     private const string DefaultTimeZone = "America/Mexico_City";
 
+    public Task<CalendarEventInfo> PatchEventAsync(
+        string calendarId,
+        string eventId,
+        DateTimeOffset start,
+        DateTimeOffset end,
+        string timeZone,
+        bool sendNotifications,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(calendarId))
+        {
+            throw new ArgumentException("calendarId es obligatorio.", nameof(calendarId));
+        }
+
+        if (string.IsNullOrWhiteSpace(eventId))
+        {
+            throw new ArgumentException("eventId es obligatorio.", nameof(eventId));
+        }
+
+        lock (Gate)
+        {
+            if (!EventsByCalendarId.TryGetValue(calendarId, out var list) || list.Count == 0)
+            {
+                throw new InvalidOperationException($"No existe el evento '{eventId}'.");
+            }
+
+            int idx = list.FindIndex(e => string.Equals(e.EventId, eventId, StringComparison.OrdinalIgnoreCase));
+            if (idx < 0)
+            {
+                throw new InvalidOperationException($"No existe el evento '{eventId}'.");
+            }
+
+            CalendarEventInfo current = list[idx];
+            CalendarEventInfo updated = current with
+            {
+                Interval = new CalendarEventInterval(start, end)
+            };
+
+            list[idx] = updated;
+            return Task.FromResult(updated);
+        }
+    }
+
     public Task DeleteEventAsync(string calendarId, string eventId, bool sendNotifications, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(calendarId))

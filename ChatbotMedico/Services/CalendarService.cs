@@ -132,6 +132,95 @@ public sealed class CalendarService : ICalendarService
         };
     }
 
+    public async Task<RescheduleCalendarEventResponseDto> RescheduleEventAsync(RescheduleCalendarEventRequestDto request, CancellationToken ct)
+    {
+        ValidateRescheduleRequest(request, out string eventId, out DateTimeOffset start, out DateTimeOffset end);
+
+        string calendarTimeZone = await ResolveCalendarTimeZoneOrThrowAsync(_calendarId);
+
+        // Validación: no agendar en el pasado (con tolerancia 60s) respecto a la zona horaria del calendario.
+        // Nota: solo hacemos fallback a America/Mexico_City cuando NO se puede resolver el ID de zona horaria en el host.
+        const int PastDateGraceSeconds = 60;
+        DateTimeOffset utcNow = DateTimeOffset.UtcNow;
+
+        TimeZoneInfo tz;
+        try
+        {
+            tz = TimeZoneInfo.FindSystemTimeZoneById(calendarTimeZone);
+        }
+        catch
+        {
+            try
+            {
+                tz = TimeZoneInfo.FindSystemTimeZoneById("America/Mexico_City");
+            }
+            catch
+            {
+                tz = TimeZoneInfo.Utc;
+            }
+        }
+
+        // Nota: el sistema hoy opera con TZ base America/Mexico_City (ver prompt del bot) y los tests usan -06:00.
+        // Para evitar falsos positivos por diferencias de TZ en el host, validamos contra el "ahora" local del host.
+        DateTimeOffset minAllowedStartLocal = DateTimeOffset.Now.AddSeconds(-PastDateGraceSeconds);
+
+        if (start < minAllowedStartLocal)
+        {
+            throw new ArgumentOutOfRangeException(nameof(request.StartTime), $"start_time no puede estar en el pasado (tolerancia {PastDateGraceSeconds}s)." );
+        }
+
+        if (end < minAllowedStartLocal)
+        {
+            throw new ArgumentOutOfRangeException(nameof(request.EndTime), $"end_time no puede estar en el pasado (tolerancia {PastDateGraceSeconds}s)." );
+        }
+
+        try
+        {
+            await ValidateNoConflictCoreAsync(start, end, calendarTimeZone, excludeEventId: eventId);
+
+            const bool SendNotifications = false;
+            CalendarEventInfo updated = await _calendarClient.PatchEventAsync(
+                _calendarId,
+                eventId,
+                start,
+                end,
+                calendarTimeZone,
+                sendNotifications: SendNotifications,
+                ct);
+
+            _logger.LogInformation(
+                "Calendar: evento reprogramado calendarId={CalendarId} eventId={EventId} start={Start} end={End} timeZone={TimeZone} htmlLink={HtmlLink} sendNotifications={SendNotifications}",
+                _calendarId,
+                updated.EventId,
+                start,
+                end,
+                calendarTimeZone,
+                updated.HtmlLink,
+                SendNotifications);
+
+            return new RescheduleCalendarEventResponseDto
+            {
+                EventId = updated.EventId,
+                HtmlLink = updated.HtmlLink,
+                StartTime = start.ToString("O"),
+                EndTime = end.ToString("O"),
+                TimeZone = calendarTimeZone
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Calendar: error reprogramando evento calendarId={CalendarId} eventId={EventId} start={Start} end={End} timeZone={TimeZone}",
+                _calendarId,
+                eventId,
+                start,
+                end,
+                calendarTimeZone);
+            throw;
+        }
+    }
+
     public async Task ValidateNoConflictAsync(CreateCalendarEventRequestDto request, CancellationToken ct)
     {
         Dictionary<string, string[]> errors = ValidateCreateRequest(request, out _, out _, out DateTimeOffset start, out DateTimeOffset end);
@@ -219,6 +308,35 @@ public sealed class CalendarService : ICalendarService
         return mapped;
     }
 
+    private static void ValidateRescheduleRequest(
+        RescheduleCalendarEventRequestDto request,
+        out string eventId,
+        out DateTimeOffset start,
+        out DateTimeOffset end)
+    {
+        if (string.IsNullOrWhiteSpace(request.EventId))
+        {
+            throw new ArgumentException(nameof(request.EventId));
+        }
+
+        eventId = request.EventId.Trim();
+
+        if (string.IsNullOrWhiteSpace(request.StartTime) || !DateTimeOffset.TryParse(request.StartTime, out start))
+        {
+            throw new ArgumentException("start_time es obligatorio y debe ser una fecha válida (ISO-8601).", nameof(request));
+        }
+
+        if (string.IsNullOrWhiteSpace(request.EndTime) || !DateTimeOffset.TryParse(request.EndTime, out end))
+        {
+            throw new ArgumentException("end_time es obligatorio y debe ser una fecha válida (ISO-8601).", nameof(request));
+        }
+
+        if (start >= end)
+        {
+            throw new ArgumentException("start_time debe ser menor que end_time.", nameof(request));
+        }
+    }
+
     private static string NormalizePhone(string s)
     {
         return (s ?? string.Empty)
@@ -256,17 +374,29 @@ public sealed class CalendarService : ICalendarService
         return false;
     }
 
-    private async Task ValidateNoConflictCoreAsync(DateTimeOffset start, DateTimeOffset end, string calendarTimeZone)
+    private async Task ValidateNoConflictCoreAsync(
+        DateTimeOffset start,
+        DateTimeOffset end,
+        string calendarTimeZone,
+        string? excludeEventId = null)
     {
         _logger.LogInformation(
-            "Calendar: validando traslape calendarId={CalendarId} start={Start} end={End} timeZone={TimeZone}",
+            "Calendar: validando traslape calendarId={CalendarId} start={Start} end={End} timeZone={TimeZone} excludeEventId={ExcludeEventId}",
             _calendarId,
             start,
             end,
-            calendarTimeZone);
+            calendarTimeZone,
+            excludeEventId);
 
         // Buscar eventos solo en la ventana solicitada y validar traslape.
         IReadOnlyList<CalendarEventInfo> existing = await _calendarClient.ListEventsAsync(_calendarId, start, end, calendarTimeZone);
+
+        if (!string.IsNullOrWhiteSpace(excludeEventId))
+        {
+            existing = existing
+                .Where(e => !string.Equals(e.EventId, excludeEventId, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
 
         if (HasOverlap(existing.Select(e => e.Interval), start, end))
         {

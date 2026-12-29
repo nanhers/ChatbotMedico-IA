@@ -19,7 +19,8 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
     private const string ConfirmationQuestion = "¿Confirmas que estos datos son correctos para agendar tu cita?";
     private const string CancelConfirmationQuestion = "¿Confirmas que quieres cancelar esta cita?";
 
-    private static readonly TimeSpan DefaultDuration = TimeSpan.FromMinutes(45);
+    // La duración debe venir de la configuración del médico (DuracionConsultaMinutos).
+    // Si falta, se considera un error de configuración y se debe fallar explícitamente.
     private static readonly TimeZoneInfo CachedTimeZone = InitializeTimeZone();
 
     private readonly ILlmClient _llm;
@@ -769,6 +770,18 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
         string consultationReason = (args.ConsultationReason ?? string.Empty).Trim();
         bool isFirstVisit = string.Equals(consultationType, "Primera Visita", StringComparison.OrdinalIgnoreCase);
 
+        // Duración de consulta (configuración del médico)
+        var medico = await _medicosRepository.GetSingleAsync(ct);
+        int durationMinutes = medico?.DuracionConsultaMinutos
+            ?? throw new InvalidOperationException("DuracionConsultaMinutos no está configurado para el médico.");
+
+        if (durationMinutes <= 0)
+        {
+            throw new InvalidOperationException("DuracionConsultaMinutos debe ser mayor a 0.");
+        }
+
+        TimeSpan duration = TimeSpan.FromMinutes(durationMinutes);
+
         CreateCalendarEventRequestDto createReq = new CreateCalendarEventRequestDto
         {
             Name = args.Name,
@@ -778,7 +791,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             ConsultationReason = isFirstVisit ? consultationReason : null,
             DateOfBirth = (args.DateOfBirth ?? string.Empty).Trim(),
             StartTime = start.ToString("O"),
-            EndTime = start.Add(DefaultDuration).ToString("O")
+            EndTime = start.Add(duration).ToString("O")
         };
 
         // Validar traslape antes de intentar crear el evento (tool no terminal).

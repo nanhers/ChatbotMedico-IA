@@ -34,6 +34,8 @@ public sealed class ScheduleAppointmentValidationTests
         availability ??= new Mock<IAvailabilityService>(MockBehavior.Strict);
         sedesRepo ??= new Mock<ISedesRepository>(MockBehavior.Strict);
         medicosRepo ??= new Mock<IMedicosRepository>(MockBehavior.Strict);
+        medicosRepo.Setup(x => x.GetSingleAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatbotMedico.DTOs.Medicos.MedicoDto { DuracionConsultaMinutos = 30 });
         personalAdministrativoRepo ??= new Mock<IPersonalAdministrativoRepository>(MockBehavior.Strict);
 
         configuration ??= new ConfigurationBuilder()

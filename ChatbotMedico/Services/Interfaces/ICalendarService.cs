@@ -4,7 +4,9 @@ namespace ChatbotMedico.Services.Interfaces;
 
 public interface ICalendarService
 {
-    Task<CreateCalendarEventResponseDto> CreateEventAsync(CreateCalendarEventRequestDto request);
+    Task<CalendarEventDto> CreateEventAsync(UpsertCalendarEventRequestDto request);
+
+    Task<CalendarEventDto> RescheduleEventAsync(UpsertCalendarEventRequestDto request, CancellationToken ct);
 
     Task CancelEventAsync(string eventId, CancellationToken ct);
 
@@ -13,9 +15,9 @@ public interface ICalendarService
     /// No crea ningún evento.
     /// </summary>
     /// <exception cref="ChatbotMedico.Services.CalendarService.ScheduleConflictException">Cuando hay conflicto.</exception>
-    Task ValidateNoConflictAsync(CreateCalendarEventRequestDto request, CancellationToken ct);
+    Task ValidateNoConflictAsync(UpsertCalendarEventRequestDto request, CancellationToken ct);
 
-    Task<GetCalendarEventResponseDto?> GetByIdAsync(string eventId);
+    Task<CalendarEventDto?> GetByIdAsync(string eventId);
 
     Task<IReadOnlyList<UpcomingAppointmentDto>> GetUpcomingAppointmentsByPhoneAsync(string phone, CancellationToken ct);
 }

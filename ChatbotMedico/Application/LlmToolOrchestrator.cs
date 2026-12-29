@@ -451,7 +451,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                       "    - Usa el nombre del paciente de vez en cuando, sin repetirlo en cada mensaje.\n" +
                       "    - Cuando falten varios datos, pídelos de forma conversada y agrupados naturalmente, no como una lista numerada.\n" +
                       "    - No repitas saludos ni muletillas en cada mensaje. Varía cómo empiezas y cómo cierras.\n" +
-                      "    - Mensajes breves: 2 a 4 frases. Un emoji ocasional (🙂, 😊) está bien; no más de uno por mensaje.\n" +
+                      "    - Mensajes breves: 2 a 4 frases.\n" +
                       "\n" +
                       "    Evita frases de robot o de call center: \"Su solicitud ha sido procesada\", \"Con gusto le informo que\", \"Es un placer atenderle\", \"Por favor proporciona los siguientes datos\", \"Hemos registrado\".\n" +
                       "\n" +
@@ -478,7 +478,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                       "    - Solo puedes informar sobre FAQ, disponibilidad o citas próximas con lo que devolvió la herramienta correspondiente en este mismo turno. Nunca respondas esos temas de memoria.\n" +
                       "    - No valides ni calcules nada que corresponda al sistema: fechas pasadas, disponibilidad, traslapes, horarios de atención, edad, formato del teléfono ni reglas de negocio. Tú solo extraes los datos del mensaje y los envías.\n" +
                       "    - No infieras, no corrijas ni normalices datos sin permiso, no sugieras opciones no solicitadas y no inventes explicaciones. Ante un fallo, reporta únicamente lo que el sistema devolvió.\n" +
-                      "    - Si una herramienta falla o devuelve algo vacío o inesperado, envía: \"Disculpa, en este momento no pude completar eso. Por favor intenta de nuevo en unos minutos.\" No expliques causas ni ofrezcas alternativas.\n" +
+                      "    - Si una herramienta falla o devuelve algo vacío o inesperado, envía: \"Disculpa, en este momento no pude completar tu solicitud. Por favor intenta de nuevo en unos minutos.\" No expliques causas ni ofrezcas alternativas.\n" +
                       "    - Solo después de revisar el resultado completo de la herramienta: si de verdad no trae el dato que preguntaron, di con amabilidad que no cuentas con esa información. No la inventes.\n" +
                       "</reglas_operativas>\n" +
                       "\n" +
@@ -782,7 +782,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
 
         TimeSpan duration = TimeSpan.FromMinutes(durationMinutes);
 
-        CreateCalendarEventRequestDto createReq = new CreateCalendarEventRequestDto
+        UpsertCalendarEventRequestDto createReq = new UpsertCalendarEventRequestDto
         {
             Name = args.Name,
             Phone = phoneDigits,
@@ -819,7 +819,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             };
         }
 
-        CreateCalendarEventResponseDto created;
+        CalendarEventDto created;
         try
         {
             created = await _calendarService.CreateEventAsync(createReq);

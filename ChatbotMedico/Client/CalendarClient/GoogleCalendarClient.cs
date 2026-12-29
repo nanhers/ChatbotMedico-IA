@@ -3,6 +3,7 @@ using Google.Apis.Auth.OAuth2;
 using Google.Apis.Calendar.v3;
 using Google.Apis.Calendar.v3.Data;
 using Google.Apis.Services;
+using System.Net;
 
 namespace ChatbotMedico.Client.CalendarClient;
 
@@ -189,6 +190,77 @@ public sealed class GoogleCalendarClient : ICalendarClient
             HtmlLink: created.HtmlLink,
             Interval: interval,
             Description: created.Description);
+    }
+
+    public async Task<CalendarEventInfo> PatchEventAsync(
+        string calendarId,
+        string eventId,
+        DateTimeOffset start,
+        DateTimeOffset end,
+        string timeZone,
+        bool sendNotifications,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(calendarId))
+        {
+            throw new ArgumentException("calendarId es obligatorio.", nameof(calendarId));
+        }
+
+        if (string.IsNullOrWhiteSpace(eventId))
+        {
+            throw new ArgumentException("eventId es obligatorio.", nameof(eventId));
+        }
+
+        var svc = await CreateCalendarServiceAsync();
+
+        _logger.LogInformation(
+            "Actualizando evento en Google Calendar. calendarId={CalendarId} eventId={EventId} start={Start} end={End} timeZone={TimeZone} sendNotifications={SendNotifications}",
+            calendarId, eventId, start, end, timeZone, sendNotifications);
+
+        try
+        {
+            Event partialEvent = new Event
+            {
+                Start = new EventDateTime { DateTimeDateTimeOffset = start, TimeZone = timeZone },
+                End = new EventDateTime { DateTimeDateTimeOffset = end, TimeZone = timeZone }
+            };
+
+            EventsResource.PatchRequest patch = svc.Events.Patch(partialEvent, calendarId, eventId);
+
+            if (!sendNotifications)
+            {
+                patch.SendUpdates = EventsResource.PatchRequest.SendUpdatesEnum.None;
+            }
+
+            Event updated = await patch.ExecuteAsync(ct);
+
+            CalendarEventInterval interval = MapEventToInterval(updated, timeZone);
+            return new CalendarEventInfo(
+                EventId: updated.Id ?? string.Empty,
+                CalendarId: calendarId,
+                Summary: updated.Summary,
+                HtmlLink: updated.HtmlLink,
+                Interval: interval,
+                Description: updated.Description);
+        }
+        catch (Google.GoogleApiException ex) when (ex.HttpStatusCode == HttpStatusCode.NotFound)
+        {
+            _logger.LogError(
+                ex,
+                "Evento no encontrado al actualizar en Google Calendar. calendarId={CalendarId} eventId={EventId} sendNotifications={SendNotifications}",
+                calendarId, eventId, sendNotifications);
+
+            throw new InvalidOperationException($"No existe el evento '{eventId}'.", ex);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Error actualizando evento en Google Calendar. calendarId={CalendarId} eventId={EventId} sendNotifications={SendNotifications}",
+                calendarId, eventId, sendNotifications);
+
+            throw;
+        }
     }
 
     public async Task DeleteEventAsync(string calendarId, string eventId, bool sendNotifications, CancellationToken ct)

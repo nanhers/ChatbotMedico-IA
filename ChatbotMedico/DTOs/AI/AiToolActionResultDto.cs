@@ -9,7 +9,7 @@ public sealed class AiToolActionResultDto
 
     public string ArgumentsJson { get; set; } = string.Empty;
 
-    public CreateCalendarEventResponseDto? CalendarEventResponse { get; set; }
+    public CalendarEventDto? CalendarEventResponse { get; set; }
 
     public GetAvailabilityResponseDto? AvailabilityResponse { get; set; }
 

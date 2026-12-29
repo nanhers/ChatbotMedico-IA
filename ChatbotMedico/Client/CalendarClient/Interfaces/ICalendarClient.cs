@@ -16,6 +16,15 @@ public interface ICalendarClient
 
     Task DeleteEventAsync(string calendarId, string eventId, bool sendNotifications, CancellationToken ct);
 
+    Task<CalendarEventInfo> PatchEventAsync(
+        string calendarId,
+        string eventId,
+        DateTimeOffset start,
+        DateTimeOffset end,
+        string timeZone,
+        bool sendNotifications,
+        CancellationToken ct);
+
     Task<IReadOnlyList<CalendarEventInfo>> ListEventsAsync(
         string calendarId,
         DateTimeOffset windowStart,

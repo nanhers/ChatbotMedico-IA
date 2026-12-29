@@ -13,6 +13,310 @@ public sealed class CalendarServiceTests
     private const string DefaultTimeZone = "America/Mexico_City";
 
     [Fact]
+    public async Task RescheduleEventAsync_HappyPath_CallsPatchOnce_WithSendNotificationsFalse_AndReturnsEventId()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        string eventId = "evt123";
+        var start = DateTimeOffset.Now.AddMinutes(5);
+        var end = start.AddMinutes(45);
+
+        using var cts = new CancellationTokenSource();
+
+        SetupCalendarTimeZone(clientMock);
+
+        clientMock
+            .Setup(c => c.ListEventsAsync(DefaultCalendarId, start, end, DefaultTimeZone))
+            .ReturnsAsync(Array.Empty<CalendarEventInfo>());
+
+        clientMock
+            .Setup(c => c.PatchEventAsync(DefaultCalendarId, eventId, start, end, DefaultTimeZone, false, cts.Token))
+            .ReturnsAsync(new CalendarEventInfo(
+                EventId: eventId,
+                CalendarId: DefaultCalendarId,
+                Summary: "Cita",
+                HtmlLink: "https://example.invalid",
+                Interval: new CalendarEventInterval(start, end),
+                Description: null));
+
+        var req = new UpsertCalendarEventRequestDto
+        {
+            EventId = eventId,
+            StartTime = start.ToString("O"),
+            EndTime = end.ToString("O")
+        };
+
+        var result = await sut.RescheduleEventAsync(req, cts.Token);
+
+        Assert.Equal(eventId, result.EventId);
+        clientMock.Verify(c => c.PatchEventAsync(DefaultCalendarId, eventId, start, end, DefaultTimeZone, false, cts.Token), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task RescheduleEventAsync_WhenEventIdIsInvalid_ThrowsArgumentException_AndDoesNotCallClient(string? eventId)
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        var req = new UpsertCalendarEventRequestDto
+        {
+            EventId = eventId,
+            StartTime = DateTimeOffset.Now.AddMinutes(5).ToString("O"),
+            EndTime = DateTimeOffset.Now.AddMinutes(50).ToString("O")
+        };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.RescheduleEventAsync(req, CancellationToken.None));
+
+        clientMock.Verify(c => c.GetCalendarTimeZoneAsync(It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.ListEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.PatchEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("no-fecha")]
+    public async Task RescheduleEventAsync_WhenStartTimeInvalid_ThrowsArgumentException_AndDoesNotCallClient(string? startTime)
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        var req = new UpsertCalendarEventRequestDto
+        {
+            EventId = "evt123",
+            StartTime = startTime,
+            EndTime = DateTimeOffset.Now.AddMinutes(50).ToString("O")
+        };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.RescheduleEventAsync(req, CancellationToken.None));
+
+        clientMock.Verify(c => c.GetCalendarTimeZoneAsync(It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.ListEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.PatchEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("no-fecha")]
+    public async Task RescheduleEventAsync_WhenEndTimeInvalid_ThrowsArgumentException_AndDoesNotCallClient(string? endTime)
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        var req = new UpsertCalendarEventRequestDto
+        {
+            EventId = "evt123",
+            StartTime = DateTimeOffset.Now.AddMinutes(5).ToString("O"),
+            EndTime = endTime
+        };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.RescheduleEventAsync(req, CancellationToken.None));
+
+        clientMock.Verify(c => c.GetCalendarTimeZoneAsync(It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.ListEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.PatchEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RescheduleEventAsync_WhenStartIsAfterOrEqualEnd_ThrowsArgumentException()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        var start = DateTimeOffset.Now.AddMinutes(5);
+        var req = new UpsertCalendarEventRequestDto
+        {
+            EventId = "evt123",
+            StartTime = start.ToString("O"),
+            EndTime = start.ToString("O")
+        };
+
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.RescheduleEventAsync(req, CancellationToken.None));
+
+        clientMock.Verify(c => c.GetCalendarTimeZoneAsync(It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.ListEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.PatchEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RescheduleEventAsync_WhenStartIsInPast_ThrowsArgumentOutOfRangeException_AndDoesNotCallListOrPatch()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+
+        var start = DateTimeOffset.UtcNow.AddDays(-10);
+        var end = start.AddMinutes(45);
+
+        SetupCalendarTimeZone(clientMock);
+
+        var sut = CreateSut(clientMock);
+
+        var req = new UpsertCalendarEventRequestDto
+        {
+            EventId = "evt123",
+            StartTime = start.ToString("O"),
+            EndTime = end.ToString("O")
+        };
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => sut.RescheduleEventAsync(req, CancellationToken.None));
+
+        clientMock.Verify(c => c.ListEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.PatchEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RescheduleEventAsync_WhenEndIsInPast_ThrowsArgumentOutOfRangeException_AndDoesNotCallListOrPatch()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+
+        var end = DateTimeOffset.UtcNow.AddDays(-10);
+        var start = end.AddMinutes(-45);
+
+        SetupCalendarTimeZone(clientMock);
+
+        var sut = CreateSut(clientMock);
+
+        var req = new UpsertCalendarEventRequestDto
+        {
+            EventId = "evt123",
+            StartTime = start.ToString("O"),
+            EndTime = end.ToString("O")
+        };
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => sut.RescheduleEventAsync(req, CancellationToken.None));
+
+        clientMock.Verify(c => c.ListEventsAsync(It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>()), Times.Never);
+        clientMock.Verify(c => c.PatchEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RescheduleEventAsync_WhenOverlapDetected_ThrowsScheduleConflictException_AndDoesNotPatch()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+
+        string eventId = "evt123";
+        var start = DateTimeOffset.Now.AddMinutes(5);
+        var end = start.AddMinutes(45);
+
+        SetupCalendarTimeZone(clientMock);
+
+        clientMock
+            .Setup(c => c.ListEventsAsync(DefaultCalendarId, start, end, DefaultTimeZone))
+            .ReturnsAsync(new List<CalendarEventInfo>
+            {
+                new(
+                    EventId: "other",
+                    CalendarId: DefaultCalendarId,
+                    Summary: "Otro",
+                    HtmlLink: null,
+                    Interval: new CalendarEventInterval(
+                        Start: start.AddMinutes(30),
+                        End: start.AddMinutes(60)),
+                    Description: null)
+            });
+
+        var sut = CreateSut(clientMock);
+
+        var req = new UpsertCalendarEventRequestDto
+        {
+            EventId = eventId,
+            StartTime = start.ToString("O"),
+            EndTime = end.ToString("O")
+        };
+
+        await Assert.ThrowsAsync<CalendarService.ScheduleConflictException>(() => sut.RescheduleEventAsync(req, CancellationToken.None));
+
+        clientMock.Verify(c => c.PatchEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RescheduleEventAsync_WhenOnlyOverlapIsSameEventId_AllowsPatch()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+
+        string eventId = "evt123";
+        var start = DateTimeOffset.Now.AddMinutes(5);
+        var end = start.AddMinutes(45);
+
+        SetupCalendarTimeZone(clientMock);
+
+        clientMock
+            .Setup(c => c.ListEventsAsync(DefaultCalendarId, start, end, DefaultTimeZone))
+            .ReturnsAsync(new List<CalendarEventInfo>
+            {
+                new(
+                    EventId: eventId,
+                    CalendarId: DefaultCalendarId,
+                    Summary: "Mismo",
+                    HtmlLink: null,
+                    Interval: new CalendarEventInterval(
+                        Start: start.AddMinutes(30),
+                        End: start.AddMinutes(60)),
+                    Description: null)
+            });
+
+        clientMock
+            .Setup(c => c.PatchEventAsync(DefaultCalendarId, eventId, start, end, DefaultTimeZone, false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CalendarEventInfo(
+                EventId: eventId,
+                CalendarId: DefaultCalendarId,
+                Summary: "Cita",
+                HtmlLink: "https://example.invalid",
+                Interval: new CalendarEventInterval(start, end),
+                Description: null));
+
+        var sut = CreateSut(clientMock);
+
+        var req = new UpsertCalendarEventRequestDto
+        {
+            EventId = eventId,
+            StartTime = start.ToString("O"),
+            EndTime = end.ToString("O")
+        };
+
+        var result = await sut.RescheduleEventAsync(req, CancellationToken.None);
+
+        Assert.Equal(eventId, result.EventId);
+        clientMock.Verify(c => c.PatchEventAsync(DefaultCalendarId, eventId, start, end, DefaultTimeZone, false, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task RescheduleEventAsync_WhenPatchNotFound_RethrowsInvalidOperationException_AndCallsPatchOnce()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        string eventId = "evt_missing";
+        var start = DateTimeOffset.Now.AddMinutes(5);
+        var end = start.AddMinutes(45);
+
+        SetupCalendarTimeZone(clientMock);
+
+        clientMock
+            .Setup(c => c.ListEventsAsync(DefaultCalendarId, start, end, DefaultTimeZone))
+            .ReturnsAsync(Array.Empty<CalendarEventInfo>());
+
+        clientMock
+            .Setup(c => c.PatchEventAsync(DefaultCalendarId, eventId, start, end, DefaultTimeZone, false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("missing"));
+
+        var req = new UpsertCalendarEventRequestDto
+        {
+            EventId = eventId,
+            StartTime = start.ToString("O"),
+            EndTime = end.ToString("O")
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.RescheduleEventAsync(req, CancellationToken.None));
+
+        clientMock.Verify(c => c.PatchEventAsync(DefaultCalendarId, eventId, start, end, DefaultTimeZone, false, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task CancelEventAsync_HappyPath_CallsClientOnce_WithSendNotificationsFalse()
     {
         var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
@@ -126,7 +430,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -150,7 +454,7 @@ public sealed class CalendarServiceTests
         var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -174,7 +478,7 @@ public sealed class CalendarServiceTests
         var start = DateTimeOffset.Now.AddMinutes(5);
         var end = start.AddMinutes(45);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -204,7 +508,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -249,7 +553,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var createReq = new CreateCalendarEventRequestDto
+        var createReq = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -295,7 +599,7 @@ public sealed class CalendarServiceTests
         // No debe llamarse CreateEventAsync cuando hay conflicto
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -338,7 +642,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -366,7 +670,7 @@ public sealed class CalendarServiceTests
         var start = DateTimeOffset.Now.AddMinutes(5);
         var end = start.AddMinutes(45);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -417,7 +721,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -453,3 +757,4 @@ public sealed class CalendarServiceTests
         Assert.Throws<InvalidOperationException>(() => new CalendarService(clientMock.Object, logger, config, medicosRepo.Object));
     }
 }
+

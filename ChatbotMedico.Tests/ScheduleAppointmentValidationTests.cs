@@ -360,7 +360,7 @@ public sealed class ScheduleAppointmentValidationTests
 
         var chatHistory = SetupEmptyHistory();
 
-        var expected = new CreateCalendarEventResponseDto
+        var expected = new CalendarEventResponseDto
         {
             EventId = "event-1",
             HtmlLink = "https://example.com/event/1",

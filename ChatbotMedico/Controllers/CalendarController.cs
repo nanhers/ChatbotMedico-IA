@@ -21,7 +21,7 @@ public sealed class CalendarController : ControllerBase
     /// Crea (agenda) una nueva cita en Google Calendar.
     /// </summary>
     [HttpPost("appointments")]
-    [ProducesResponseType(typeof(CreateCalendarEventResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CalendarEventResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> CreateAppointment([FromBody] CreateCalendarEventRequestDto request, CancellationToken ct)
@@ -31,7 +31,7 @@ public sealed class CalendarController : ControllerBase
 
         try
         {
-            CreateCalendarEventResponseDto created = await _calendarService.CreateEventAsync(request);
+            CalendarEventResponseDto created = await _calendarService.CreateEventAsync(request);
             return Ok(created);
         }
         catch (Exception ex)
@@ -64,7 +64,7 @@ public sealed class CalendarController : ControllerBase
     }
 
     [HttpPatch("appointments/{eventId}/reschedule")]
-    [ProducesResponseType(typeof(RescheduleCalendarEventResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CalendarEventResponseDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> RescheduleAppointment(
@@ -81,7 +81,7 @@ public sealed class CalendarController : ControllerBase
 
         try
         {
-            RescheduleCalendarEventResponseDto updated = await _calendarService.RescheduleEventAsync(request, ct);
+            CalendarEventResponseDto updated = await _calendarService.RescheduleEventAsync(request, ct);
             return Ok(updated);
         }
         catch (ArgumentException)

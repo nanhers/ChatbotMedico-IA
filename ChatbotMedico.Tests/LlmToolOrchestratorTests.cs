@@ -594,7 +594,7 @@ public sealed class LlmToolOrchestratorTests
         calendar.Setup(x => x.ValidateNoConflictAsync(It.IsAny<CreateCalendarEventRequestDto>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         calendar.Setup(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()))
-            .ReturnsAsync(new CreateCalendarEventResponseDto
+            .ReturnsAsync(new CalendarEventResponseDto
             {
                 EventId = "evt_1",
                 StartTime = "2026-10-16T10:00:00-06:00",

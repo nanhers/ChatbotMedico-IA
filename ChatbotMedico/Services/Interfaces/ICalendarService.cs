@@ -4,9 +4,9 @@ namespace ChatbotMedico.Services.Interfaces;
 
 public interface ICalendarService
 {
-    Task<CreateCalendarEventResponseDto> CreateEventAsync(CreateCalendarEventRequestDto request);
+    Task<CalendarEventResponseDto> CreateEventAsync(CreateCalendarEventRequestDto request);
 
-    Task<RescheduleCalendarEventResponseDto> RescheduleEventAsync(RescheduleCalendarEventRequestDto request, CancellationToken ct);
+    Task<CalendarEventResponseDto> RescheduleEventAsync(RescheduleCalendarEventRequestDto request, CancellationToken ct);
 
     Task CancelEventAsync(string eventId, CancellationToken ct);
 

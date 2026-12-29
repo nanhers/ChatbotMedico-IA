@@ -819,7 +819,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             };
         }
 
-        CreateCalendarEventResponseDto created;
+        CalendarEventResponseDto created;
         try
         {
             created = await _calendarService.CreateEventAsync(createReq);

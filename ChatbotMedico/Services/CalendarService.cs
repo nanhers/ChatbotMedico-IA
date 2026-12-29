@@ -58,7 +58,7 @@ public sealed class CalendarService : ICalendarService
         }
     }
 
-    public async Task<CreateCalendarEventResponseDto> CreateEventAsync(CreateCalendarEventRequestDto request)
+    public async Task<CalendarEventResponseDto> CreateEventAsync(CreateCalendarEventRequestDto request)
     {
         Dictionary<string, string[]> errors = ValidateCreateRequest(request, out string summary, out string description, out DateTimeOffset start, out DateTimeOffset end);
         if (errors.Count > 0)
@@ -122,7 +122,7 @@ public sealed class CalendarService : ICalendarService
             calendarTimeZone,
             created.HtmlLink);
 
-        return new CreateCalendarEventResponseDto
+        return new CalendarEventResponseDto
         {
             EventId = created.EventId,
             HtmlLink = created.HtmlLink,
@@ -132,7 +132,7 @@ public sealed class CalendarService : ICalendarService
         };
     }
 
-    public async Task<RescheduleCalendarEventResponseDto> RescheduleEventAsync(RescheduleCalendarEventRequestDto request, CancellationToken ct)
+    public async Task<CalendarEventResponseDto> RescheduleEventAsync(RescheduleCalendarEventRequestDto request, CancellationToken ct)
     {
         ValidateRescheduleRequest(request, out string eventId, out DateTimeOffset start, out DateTimeOffset end);
 
@@ -198,7 +198,7 @@ public sealed class CalendarService : ICalendarService
                 updated.HtmlLink,
                 SendNotifications);
 
-            return new RescheduleCalendarEventResponseDto
+            return new CalendarEventResponseDto
             {
                 EventId = updated.EventId,
                 HtmlLink = updated.HtmlLink,

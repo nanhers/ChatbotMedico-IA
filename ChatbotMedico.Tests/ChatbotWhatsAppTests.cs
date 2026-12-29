@@ -22,8 +22,8 @@ public sealed class ChatbotWhatsAppTests
         return ToRawBody(json);
     }
 
-    private static CreateCalendarEventResponseDto CalendarOk(string eventId, string startTime, string endTime)
-        => new CreateCalendarEventResponseDto
+    private static CalendarEventResponseDto CalendarOk(string eventId, string startTime, string endTime)
+        => new CalendarEventResponseDto
         {
             EventId = eventId,
             StartTime = startTime,

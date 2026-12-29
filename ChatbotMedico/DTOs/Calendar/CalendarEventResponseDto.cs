@@ -1,6 +1,6 @@
 namespace ChatbotMedico.DTOs.Calendar;
 
-public sealed class RescheduleCalendarEventResponseDto
+public sealed class CalendarEventResponseDto
 {
     public string EventId { get; set; } = string.Empty;
     public string? HtmlLink { get; set; }

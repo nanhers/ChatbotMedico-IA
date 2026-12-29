@@ -40,7 +40,7 @@ public sealed class CalendarServiceTests
                 Interval: new CalendarEventInterval(start, end),
                 Description: null));
 
-        var req = new RescheduleCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             EventId = eventId,
             StartTime = start.ToString("O"),
@@ -62,7 +62,7 @@ public sealed class CalendarServiceTests
         var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
         var sut = CreateSut(clientMock);
 
-        var req = new RescheduleCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             EventId = eventId,
             StartTime = DateTimeOffset.Now.AddMinutes(5).ToString("O"),
@@ -85,7 +85,7 @@ public sealed class CalendarServiceTests
         var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
         var sut = CreateSut(clientMock);
 
-        var req = new RescheduleCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             EventId = "evt123",
             StartTime = startTime,
@@ -108,7 +108,7 @@ public sealed class CalendarServiceTests
         var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
         var sut = CreateSut(clientMock);
 
-        var req = new RescheduleCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             EventId = "evt123",
             StartTime = DateTimeOffset.Now.AddMinutes(5).ToString("O"),
@@ -129,7 +129,7 @@ public sealed class CalendarServiceTests
         var sut = CreateSut(clientMock);
 
         var start = DateTimeOffset.Now.AddMinutes(5);
-        var req = new RescheduleCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             EventId = "evt123",
             StartTime = start.ToString("O"),
@@ -155,7 +155,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new RescheduleCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             EventId = "evt123",
             StartTime = start.ToString("O"),
@@ -180,7 +180,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new RescheduleCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             EventId = "evt123",
             StartTime = start.ToString("O"),
@@ -221,7 +221,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new RescheduleCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             EventId = eventId,
             StartTime = start.ToString("O"),
@@ -271,7 +271,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new RescheduleCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             EventId = eventId,
             StartTime = start.ToString("O"),
@@ -304,7 +304,7 @@ public sealed class CalendarServiceTests
             .Setup(c => c.PatchEventAsync(DefaultCalendarId, eventId, start, end, DefaultTimeZone, false, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("missing"));
 
-        var req = new RescheduleCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             EventId = eventId,
             StartTime = start.ToString("O"),
@@ -430,7 +430,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -454,7 +454,7 @@ public sealed class CalendarServiceTests
         var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -478,7 +478,7 @@ public sealed class CalendarServiceTests
         var start = DateTimeOffset.Now.AddMinutes(5);
         var end = start.AddMinutes(45);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -508,7 +508,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -553,7 +553,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var createReq = new CreateCalendarEventRequestDto
+        var createReq = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -599,7 +599,7 @@ public sealed class CalendarServiceTests
         // No debe llamarse CreateEventAsync cuando hay conflicto
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -642,7 +642,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -670,7 +670,7 @@ public sealed class CalendarServiceTests
         var start = DateTimeOffset.Now.AddMinutes(5);
         var end = start.AddMinutes(45);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -721,7 +721,7 @@ public sealed class CalendarServiceTests
 
         var sut = CreateSut(clientMock);
 
-        var req = new CreateCalendarEventRequestDto
+        var req = new UpsertCalendarEventRequestDto
         {
             Name = "Juan Perez",
             Phone = "5550000000",
@@ -757,3 +757,4 @@ public sealed class CalendarServiceTests
         Assert.Throws<InvalidOperationException>(() => new CalendarService(clientMock.Object, logger, config, medicosRepo.Object));
     }
 }
+

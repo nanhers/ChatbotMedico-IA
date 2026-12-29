@@ -58,7 +58,7 @@ public sealed class CalendarService : ICalendarService
         }
     }
 
-    public async Task<CalendarEventResponseDto> CreateEventAsync(CreateCalendarEventRequestDto request)
+    public async Task<CalendarEventDto> CreateEventAsync(UpsertCalendarEventRequestDto request)
     {
         Dictionary<string, string[]> errors = ValidateCreateRequest(request, out string summary, out string description, out DateTimeOffset start, out DateTimeOffset end);
         if (errors.Count > 0)
@@ -122,7 +122,7 @@ public sealed class CalendarService : ICalendarService
             calendarTimeZone,
             created.HtmlLink);
 
-        return new CalendarEventResponseDto
+        return new CalendarEventDto
         {
             EventId = created.EventId,
             HtmlLink = created.HtmlLink,
@@ -132,7 +132,7 @@ public sealed class CalendarService : ICalendarService
         };
     }
 
-    public async Task<CalendarEventResponseDto> RescheduleEventAsync(RescheduleCalendarEventRequestDto request, CancellationToken ct)
+    public async Task<CalendarEventDto> RescheduleEventAsync(UpsertCalendarEventRequestDto request, CancellationToken ct)
     {
         ValidateRescheduleRequest(request, out string eventId, out DateTimeOffset start, out DateTimeOffset end);
 
@@ -198,7 +198,7 @@ public sealed class CalendarService : ICalendarService
                 updated.HtmlLink,
                 SendNotifications);
 
-            return new CalendarEventResponseDto
+            return new CalendarEventDto
             {
                 EventId = updated.EventId,
                 HtmlLink = updated.HtmlLink,
@@ -221,7 +221,7 @@ public sealed class CalendarService : ICalendarService
         }
     }
 
-    public async Task ValidateNoConflictAsync(CreateCalendarEventRequestDto request, CancellationToken ct)
+    public async Task ValidateNoConflictAsync(UpsertCalendarEventRequestDto request, CancellationToken ct)
     {
         Dictionary<string, string[]> errors = ValidateCreateRequest(request, out _, out _, out DateTimeOffset start, out DateTimeOffset end);
         if (errors.Count > 0)
@@ -238,14 +238,14 @@ public sealed class CalendarService : ICalendarService
         await ValidateNoConflictCoreAsync(start, end, calendarTimeZone);
     }
 
-    public async Task<GetCalendarEventResponseDto?> GetByIdAsync(string eventId)
+    public async Task<CalendarEventDto?> GetByIdAsync(string eventId)
     {
         string calendarTimeZone = await ResolveCalendarTimeZoneOrThrowAsync(_calendarId);
 
         CalendarEventInfo? info = await _calendarClient.GetEventAsync(_calendarId, eventId, calendarTimeZone);
         if (info is null) return null;
 
-        return new GetCalendarEventResponseDto
+        return new CalendarEventDto
         {
             EventId = info.EventId,
             Summary = info.Summary,
@@ -309,7 +309,7 @@ public sealed class CalendarService : ICalendarService
     }
 
     private static void ValidateRescheduleRequest(
-        RescheduleCalendarEventRequestDto request,
+        UpsertCalendarEventRequestDto request,
         out string eventId,
         out DateTimeOffset start,
         out DateTimeOffset end)
@@ -444,7 +444,7 @@ public sealed class CalendarService : ICalendarService
     }
 
     private static Dictionary<string, string[]> ValidateCreateRequest(
-        CreateCalendarEventRequestDto request,
+        UpsertCalendarEventRequestDto request,
         out string summary,
         out string description,
         out DateTimeOffset start,

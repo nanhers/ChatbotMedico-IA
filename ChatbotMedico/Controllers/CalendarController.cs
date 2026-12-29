@@ -21,17 +21,17 @@ public sealed class CalendarController : ControllerBase
     /// Crea (agenda) una nueva cita en Google Calendar.
     /// </summary>
     [HttpPost("appointments")]
-    [ProducesResponseType(typeof(CalendarEventResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CalendarEventDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> CreateAppointment([FromBody] CreateCalendarEventRequestDto request, CancellationToken ct)
+    public async Task<IActionResult> CreateAppointment([FromBody] UpsertCalendarEventRequestDto request, CancellationToken ct)
     {
         if (request is null)
             return BadRequest();
 
         try
         {
-            CalendarEventResponseDto created = await _calendarService.CreateEventAsync(request);
+            CalendarEventDto created = await _calendarService.CreateEventAsync(request);
             return Ok(created);
         }
         catch (Exception ex)
@@ -64,12 +64,12 @@ public sealed class CalendarController : ControllerBase
     }
 
     [HttpPatch("appointments/{eventId}/reschedule")]
-    [ProducesResponseType(typeof(CalendarEventResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(CalendarEventDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> RescheduleAppointment(
         [FromRoute] string eventId,
-        [FromBody] RescheduleCalendarEventRequestDto request,
+        [FromBody] UpsertCalendarEventRequestDto request,
         CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(eventId) || request is null)
@@ -81,7 +81,7 @@ public sealed class CalendarController : ControllerBase
 
         try
         {
-            CalendarEventResponseDto updated = await _calendarService.RescheduleEventAsync(request, ct);
+            CalendarEventDto updated = await _calendarService.RescheduleEventAsync(request, ct);
             return Ok(updated);
         }
         catch (ArgumentException)

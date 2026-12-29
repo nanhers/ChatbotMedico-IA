@@ -152,8 +152,8 @@ public sealed class ScheduleAppointmentValidationTests
         using JsonDocument doc = ParseErrorsFromSecondRequest(llm);
         AssertHasError(doc, "name", "REQUIRED");
 
-        calendar.Verify(x => x.ValidateNoConflictAsync(It.IsAny<CreateCalendarEventRequestDto>(), It.IsAny<CancellationToken>()), Times.Never);
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
+        calendar.Verify(x => x.ValidateNoConflictAsync(It.IsAny<UpsertCalendarEventRequestDto>(), It.IsAny<CancellationToken>()), Times.Never);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.Never);
     }
 
     [Fact]
@@ -174,7 +174,7 @@ public sealed class ScheduleAppointmentValidationTests
         using JsonDocument doc = ParseErrorsFromSecondRequest(llm);
         AssertHasError(doc, "followUpPhone", "REQUIRED");
 
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.Never);
     }
 
     [Fact]
@@ -195,7 +195,7 @@ public sealed class ScheduleAppointmentValidationTests
         using JsonDocument doc = ParseErrorsFromSecondRequest(llm);
         AssertHasError(doc, "consultationType", "REQUIRED");
 
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.Never);
     }
 
     [Fact]
@@ -216,7 +216,7 @@ public sealed class ScheduleAppointmentValidationTests
         using JsonDocument doc = ParseErrorsFromSecondRequest(llm);
         AssertHasError(doc, "consultationReason", "REQUIRED");
 
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.Never);
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class ScheduleAppointmentValidationTests
         using JsonDocument doc = ParseErrorsFromSecondRequest(llm);
         AssertHasError(doc, "dateOfBirth", "REQUIRED");
 
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.Never);
     }
 
     [Fact]
@@ -258,7 +258,7 @@ public sealed class ScheduleAppointmentValidationTests
         using JsonDocument doc = ParseErrorsFromSecondRequest(llm);
         AssertHasError(doc, "dateOfBirth", "DOB_NOT_IN_PAST_OR_TODAY");
 
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.Never);
     }
 
     [Fact]
@@ -279,7 +279,7 @@ public sealed class ScheduleAppointmentValidationTests
         using JsonDocument doc = ParseErrorsFromSecondRequest(llm);
         AssertHasError(doc, "startTime", "STARTTIME_INVALID");
 
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.Never);
     }
 
     [Fact]
@@ -301,7 +301,7 @@ public sealed class ScheduleAppointmentValidationTests
         using JsonDocument doc = ParseErrorsFromSecondRequest(llm);
         AssertHasError(doc, "startTime", "APPOINTMENT_IN_PAST");
 
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.Never);
     }
 
     [Fact]
@@ -313,7 +313,7 @@ public sealed class ScheduleAppointmentValidationTests
         var chatHistory = SetupEmptyHistory();
 
         var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
-        calendar.Setup(x => x.ValidateNoConflictAsync(It.IsAny<CreateCalendarEventRequestDto>(), It.IsAny<CancellationToken>()))
+        calendar.Setup(x => x.ValidateNoConflictAsync(It.IsAny<UpsertCalendarEventRequestDto>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new CalendarService.ScheduleConflictException("conflict"));
 
         var sut = CreateSut(llm: llm, chatHistory: chatHistory, calendar: calendar);
@@ -325,7 +325,7 @@ public sealed class ScheduleAppointmentValidationTests
         using JsonDocument doc = ParseErrorsFromSecondRequest(llm);
         AssertHasError(doc, "startTime", "SCHEDULE_CONFLICT");
 
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.Never);
     }
 
     [Fact]
@@ -337,9 +337,9 @@ public sealed class ScheduleAppointmentValidationTests
         var chatHistory = SetupEmptyHistory();
 
         var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
-        calendar.Setup(x => x.ValidateNoConflictAsync(It.IsAny<CreateCalendarEventRequestDto>(), It.IsAny<CancellationToken>()))
+        calendar.Setup(x => x.ValidateNoConflictAsync(It.IsAny<UpsertCalendarEventRequestDto>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
-        calendar.Setup(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()))
+        calendar.Setup(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()))
             .ThrowsAsync(new InvalidOperationException("boom"));
 
         var sut = CreateSut(llm: llm, chatHistory: chatHistory, calendar: calendar);
@@ -360,7 +360,7 @@ public sealed class ScheduleAppointmentValidationTests
 
         var chatHistory = SetupEmptyHistory();
 
-        var expected = new CalendarEventResponseDto
+        var expected = new CalendarEventDto
         {
             EventId = "event-1",
             HtmlLink = "https://example.com/event/1",
@@ -370,9 +370,9 @@ public sealed class ScheduleAppointmentValidationTests
         };
 
         var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
-        calendar.Setup(x => x.ValidateNoConflictAsync(It.IsAny<CreateCalendarEventRequestDto>(), It.IsAny<CancellationToken>()))
+        calendar.Setup(x => x.ValidateNoConflictAsync(It.IsAny<UpsertCalendarEventRequestDto>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
-        calendar.Setup(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()))
+        calendar.Setup(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()))
             .ReturnsAsync(expected);
 
         var sut = CreateSut(llm: llm, chatHistory: chatHistory, calendar: calendar);
@@ -398,7 +398,8 @@ public sealed class ScheduleAppointmentValidationTests
             Assert.False(doc.RootElement.TryGetProperty("validation_errors", out _));
         }
 
-        calendar.Verify(x => x.ValidateNoConflictAsync(It.IsAny<CreateCalendarEventRequestDto>(), It.IsAny<CancellationToken>()), Times.Once);
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Once);
+        calendar.Verify(x => x.ValidateNoConflictAsync(It.IsAny<UpsertCalendarEventRequestDto>(), It.IsAny<CancellationToken>()), Times.Once);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.Once);
     }
 }
+

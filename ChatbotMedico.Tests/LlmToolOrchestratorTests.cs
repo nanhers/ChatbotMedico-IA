@@ -553,7 +553,7 @@ public sealed class LlmToolOrchestratorTests
         var secondRequest = (LlmRequestDto)arg0!;
         Assert.Contains(secondRequest.Messages, m => m.ToolName == "schedule_appointment" && m.ToolResponse is not null);
 
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.Never);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.Never);
     }
 
 [Fact]
@@ -591,10 +591,10 @@ public sealed class LlmToolOrchestratorTests
             .ReturnsAsync(new ChatHistoryConversationDto { Messages = [] });
 
         var calendar = new Mock<ICalendarService>(MockBehavior.Strict);
-        calendar.Setup(x => x.ValidateNoConflictAsync(It.IsAny<CreateCalendarEventRequestDto>(), It.IsAny<CancellationToken>()))
+        calendar.Setup(x => x.ValidateNoConflictAsync(It.IsAny<UpsertCalendarEventRequestDto>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
-        calendar.Setup(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()))
-            .ReturnsAsync(new CalendarEventResponseDto
+        calendar.Setup(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()))
+            .ReturnsAsync(new CalendarEventDto
             {
                 EventId = "evt_1",
                 StartTime = "2026-10-16T10:00:00-06:00",
@@ -617,8 +617,8 @@ public sealed class LlmToolOrchestratorTests
 
         // Nota: este test solo verifica que el orquestador complete el ciclo de herramientas.
         // Si por validaciones previas decide no ejecutar el calendar tool, igual es válido.
-        calendar.Verify(x => x.ValidateNoConflictAsync(It.IsAny<CreateCalendarEventRequestDto>(), It.IsAny<CancellationToken>()), Times.AtMostOnce);
-        calendar.Verify(x => x.CreateEventAsync(It.IsAny<CreateCalendarEventRequestDto>()), Times.AtMostOnce);
+        calendar.Verify(x => x.ValidateNoConflictAsync(It.IsAny<UpsertCalendarEventRequestDto>(), It.IsAny<CancellationToken>()), Times.AtMostOnce);
+        calendar.Verify(x => x.CreateEventAsync(It.IsAny<UpsertCalendarEventRequestDto>()), Times.AtMostOnce);
     }
 
     [Fact]

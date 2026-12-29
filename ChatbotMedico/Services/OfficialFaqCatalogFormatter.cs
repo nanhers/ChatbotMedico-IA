@@ -42,7 +42,6 @@ public static class OfficialFaqCatalogFormatter
 
         sb.Append("  <response_rules>\n");
         sb.Append("    Responde solo con esta información y solo para estas FAQ permitidas: horario, ubicación y métodos de pago.\n");
-        sb.Append("    Si el usuario pregunta algo fuera de esa lista, o no se puede debes responder estrictamente usando reply_message con este mensaje exacto: \\\"Disculpa, por ahora solo puedo ayudarte a agendar, cancelar o reprogramar una cita, y responder consultas sobre horario, consultorio, ubicación/sedes, doctora, especialidad y métodos de pago. ¿En qué te puedo apoyar?\\.\n");
         sb.Append("  </response_rules>\n");
 
         sb.Append("</official_faq_catalog>");

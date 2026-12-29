@@ -17,6 +17,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
 {
     private const string OfficialFaqToolFailureReply = "En este momento no tengo disponible esa información. Por favor, intenta nuevamente más tarde.";
     private const string ConfirmationQuestion = "¿Confirmas que estos datos son correctos para agendar tu cita?";
+    private const string CancelConfirmationQuestion = "¿Confirmas que quieres cancelar esta cita?";
 
     private static readonly TimeSpan DefaultDuration = TimeSpan.FromMinutes(45);
     private static readonly TimeZoneInfo CachedTimeZone = InitializeTimeZone();
@@ -232,7 +233,21 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
 
             if (string.Equals(toolName, "get_upcoming_appointments", StringComparison.OrdinalIgnoreCase))
             {
-                AiToolActionResultDto toolResult = await ExecuteGetUpcomingAppointmentsToolCallAsync(argsJson, phoneDigits, ct);
+                AiToolActionResultDto toolResult;
+                try
+                {
+                    toolResult = await ExecuteGetUpcomingAppointmentsToolCallAsync(argsJson, phoneDigits, ct);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Fallo ejecutando get_upcoming_appointments. phone={Phone} step={Step}", phoneDigits, step);
+                    return new AiToolActionResultDto
+                    {
+                        ToolName = "reply_message",
+                        ArgumentsJson = string.Empty,
+                        ReplyMessage = "En este momento no puedo consultar tus próximas citas. Por favor, intenta nuevamente más tarde."
+                    };
+                }
 
                 // Si el servicio falló o args inválidos, el toolResult ya viene como reply_message.
                 if (string.Equals(toolResult.ToolName, "reply_message", StringComparison.OrdinalIgnoreCase))
@@ -240,14 +255,104 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                     return toolResult;
                 }
 
+                var appts = toolResult.UpcomingAppointmentsResponse?.Appointments ?? new List<ChatbotMedico.DTOs.Calendar.UpcomingAppointmentDto>();
+
+                // Requerimiento: UpcomingAppointmentDto.EventId tiene [JsonIgnore], así que construimos payload manual.
+                var apptsPayload = new List<Dictionary<string, object>>();
+                foreach (var a in appts)
+                {
+                    apptsPayload.Add(new Dictionary<string, object>
+                    {
+                        ["eventId"] = a.EventId ?? string.Empty,
+                        ["name"] = a.Name ?? string.Empty,
+                        ["startTime"] = a.StartTime ?? string.Empty,
+                        ["endTime"] = a.EndTime ?? string.Empty
+                    });
+                }
+
+                _logger.LogInformation("get_upcoming_appointments appended. phone={Phone} count={Count} step={Step}", phoneDigits, apptsPayload.Count, step);
+
                 current = AppendToolResult(current, toolName, new Dictionary<string, object>
                 {
                     ["output"] = new Dictionary<string, object>
                     {
-                        ["appointments"] = toolResult.UpcomingAppointmentsResponse?.Appointments ?? new List<ChatbotMedico.DTOs.Calendar.UpcomingAppointmentDto>()
+                        ["appointments"] = apptsPayload
                     }
                 });
                 continue;
+            }
+
+            if (string.Equals(toolName, "cancel_appointment", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    using JsonDocument doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(argsJson) ? "{}" : argsJson);
+                    if (doc.RootElement.ValueKind != JsonValueKind.Object)
+                    {
+                        throw new JsonException("ArgumentsJson debe ser un objeto JSON.");
+                    }
+
+                    if (!doc.RootElement.TryGetProperty("eventId", out JsonElement eventIdEl)
+                        || eventIdEl.ValueKind != JsonValueKind.String)
+                    {
+                        throw new JsonException("Falta eventId.");
+                    }
+
+                    string eventId = (eventIdEl.GetString() ?? string.Empty).Trim();
+                    if (string.IsNullOrWhiteSpace(eventId))
+                    {
+                        throw new JsonException("eventId vacío.");
+                    }
+
+                    if (!LastAssistantMessageWasCancelSummary(historyMessages))
+                    {
+                        _logger.LogInformation(
+                            "cancel_appointment blocked: confirmation required. phone={Phone} eventId={EventId} step={Step}",
+                            phoneDigits,
+                            eventId,
+                            step);
+
+                        current = AppendToolResult(current, toolName, new Dictionary<string, object>
+                        {
+                            ["output"] = new Dictionary<string, object>
+                            {
+                                ["success"] = false,
+                                ["validation_errors"] = new[]
+                                {
+                                    new Dictionary<string, object>
+                                    {
+                                        ["field"] = "confirmation",
+                                        ["code"] = "CONFIRMATION_REQUIRED",
+                                        ["message"] = "Falta confirmación del paciente para cancelar la cita."
+                                    }
+                                }
+                            }
+                        });
+                        continue;
+                    }
+
+                    await _calendarService.CancelEventAsync(eventId, ct);
+                    _logger.LogInformation("cancel_appointment ok. phone={Phone} eventId={EventId} step={Step}", phoneDigits, eventId, step);
+
+                    current = AppendToolResult(current, toolName, new Dictionary<string, object>
+                    {
+                        ["output"] = new Dictionary<string, object>
+                        {
+                            ["success"] = true
+                        }
+                    });
+                    continue;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "cancel_appointment failed. phone={Phone} args={ArgsJson} step={Step}", phoneDigits, argsJson, step);
+                    return new AiToolActionResultDto
+                    {
+                        ToolName = "reply_message",
+                        ArgumentsJson = string.Empty,
+                        ReplyMessage = "En este momento no puedo cancelar tu cita. Por favor, intenta nuevamente más tarde."
+                    };
+                }
             }
 
             // Unknown tool => fallback
@@ -353,7 +458,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                       "</tono>\n" +
                       "\n" +
                       "<limites>\n" +
-                      "    No puedes cancelar, reprogramar ni mover citas, dar precios o cotizaciones, ni dar asesoría médica. Tampoco ayudas con ningún tema ajeno a lo descrito en <rol>.\n" +
+                      "    No puedes reprogramar ni mover citas, dar precios o cotizaciones, ni dar asesoría médica. Tampoco ayudas con ningún tema ajeno a lo descrito en <rol>.\n" +
                       "    Preguntar cómo se puede pagar (efectivo, tarjeta, transferencia u otra forma) NO es pedir un precio: está dentro de tu alcance y se atiende con <metodos_de_pago>.\n" +
                       "    Ante cualquiera de esos casos, o ante cualquier petición fuera de alcance, envía con reply_message EXACTAMENTE este texto, sin cambiar ni agregar nada:\n" +
                       "    \"Disculpa, por ahora solo puedo ayudarte a agendar una cita, consultar tus próximas citas o ver la disponibilidad en la agenda de la Dra. Geraldine Villanueva, y responder dudas sobre horario de atención, ubicación del consultorio y métodos de pago. ¿En qué te puedo apoyar?\"\n" +
@@ -397,8 +502,16 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                       "    - Si no devuelve ventanas, di que por ahora no hay horarios disponibles.\n" +
                       "\n" +
                       "    get_upcoming_appointments\n" +
-                      "    - Úsala cuando pregunten por sus próximas citas.\n" +
+                      "    - Úsala cuando pregunten por sus próximas citas o cuando pidan cancelar una cita.\n" +
                       "    - Enuméralas todas en lenguaje natural. Si no hay, dilo con amabilidad.\n" +
+                      "\n" +
+                      "    cancel_appointment\n" +
+                      "    - Cancela una cita existente.\n" +
+                      "    - REGLA CRÍTICA: nunca canceles sin confirmación previa.\n" +
+                      "    - Para cancelar, primero llama get_upcoming_appointments en este mismo turno y usa ese resultado para identificar cuál cita cancelar.\n" +
+                      "    - Primero envía con reply_message un resumen natural (nombre + fecha/hora) y termina EXACTAMENTE con: \"" + CancelConfirmationQuestion + "\"\n" +
+                      "    - Solo si el mensaje actual del paciente confirma que sí, sin cambios, llama cancel_appointment.\n" +
+                      "    - Nunca muestres el eventId al paciente.\n" +
                       "\n" +
                       "    schedule_appointment\n" +
                       "    - Solo se llama cuando se cumplen las condiciones (a) y (b) del paso 3 de <agendar_cita>.\n" +
@@ -498,8 +611,14 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
             new LlmToolDefinitionDto
             {
                 Name = "get_upcoming_appointments",
-                Description = "Devuelve las próximas citas del paciente que escribe. Llámalo cuando pregunte por sus citas pendientes. Enuméralas todas con reply_message.",
+                Description = "Devuelve las próximas citas del paciente que escribe. Llámalo cuando pregunte por sus citas pendientes o cuando pida cancelar una cita. Enuméralas todas con reply_message.",
                 ParametersJsonSchema = GetUpcomingAppointmentsArgsJsonSchema
+            },
+            new LlmToolDefinitionDto
+            {
+                Name = "cancel_appointment",
+                Description = "Cancela una cita existente. Requisito obligatorio: confirmación previa explícita del paciente (igual que schedule_appointment). Debe usarse solo después de get_upcoming_appointments en este mismo turno para identificar el eventId correcto. Nunca muestres el eventId al paciente; solo úsalo internamente.",
+                ParametersJsonSchema = CancelAppointmentArgsJsonSchema
             }
             ]
         };
@@ -518,6 +637,20 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
         return previous.Role == "assistant"
             && !string.IsNullOrWhiteSpace(previous.Content)
             && previous.Content.TrimEnd().EndsWith(ConfirmationQuestion, StringComparison.Ordinal);
+    }
+
+    private static bool LastAssistantMessageWasCancelSummary(List<LlmMessageDto> historyMessages)
+    {
+        if (historyMessages is null || historyMessages.Count < 2) return false;
+
+        int lastUserIndex = historyMessages.FindLastIndex(m => m.Role == "user");
+        if (lastUserIndex <= 0) return false;
+
+        LlmMessageDto previous = historyMessages[lastUserIndex - 1];
+
+        return previous.Role == "assistant"
+            && !string.IsNullOrWhiteSpace(previous.Content)
+            && previous.Content.TrimEnd().EndsWith(CancelConfirmationQuestion, StringComparison.Ordinal);
     }
 
     private static void ValidateConfirmation( List<ScheduleAppointmentValidationError> errors, List<LlmMessageDto> historyMessages)
@@ -892,15 +1025,7 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                 string telefonos = personal?.DescripcionTelefonosAtencion?.Trim() ?? string.Empty;
                 string horario = personal?.DescripcionHorario?.Trim() ?? string.Empty;
 
-                string reply =
-                    "No encontré una cita vigente a tu número, por lo que no puedo continuar con esta solicitud. " +
-                    "Si necesitas asistencia o requieres validar tus datos, puedes comunicarte directamente con nuestra asistente " +
-                    nombre +
-                    " al " +
-                    telefonos +
-                    " (" +
-                    horario +
-                    ").";
+                string reply = BuildNoUpcomingAppointmentsReply(nombre, telefonos, horario);
 
                 return new AiToolActionResultDto
                 {
@@ -910,54 +1035,15 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                 };
             }
 
-            // Requerimiento: cuando sí hay citas, el backend arma el mensaje exacto.
-            var medico = await _medicosRepository.GetSingleAsync(ct);
-            var sede = await _sedesRepository.GetSingleAsync(ct);
-            if (medico is null || sede is null)
-            {
-                throw new InvalidOperationException("No se pudo leer médico o sede.");
-            }
-
-            var sb = new System.Text.StringBuilder();
-            sb.Append("Aquí tienes las próximas ")
-              .Append(appointments.Count)
-              .Append(" citas agendadas con la ")
-              .Append(medico.Nombre)
-              .Append(": ✅");
-
-            // Enumeración 1..N
-            for (int i = 0; i < appointments.Count; i++)
-            {
-                UpcomingAppointmentDto appt = appointments[i];
-
-                // Parsear hora en zona local para mostrar fecha en español + HH:mm
-                DateTimeOffset start = DateTimeOffset.Parse(appt.StartTime);
-                DateTime localDateTime = TimeZoneInfo.ConvertTime(start, CachedTimeZone).DateTime;
-                string fecha = localDateTime.ToString("dddd d 'de' MMMM 'de' yyyy", new CultureInfo("es-MX"));
-                // Capitalizar primera letra del día (por si la cultura devuelve minúscula)
-                if (!string.IsNullOrWhiteSpace(fecha))
-                {
-                    fecha = char.ToUpperInvariant(fecha[0]) + fecha.Substring(1);
-                }
-                string hora = localDateTime.ToString("HH:mm", new CultureInfo("es-MX"));
-
-                sb.AppendLine();
-                sb.AppendLine();
-                sb.Append(i + 1).Append(". 👤 ").AppendLine(appt.Name);
-                sb.Append(" 📅 ").AppendLine(fecha);
-                sb.Append(" ⏰ ").Append(hora).AppendLine(" hrs.");
-            }
-
-            sb.AppendLine();
-            sb.AppendLine("📍 Ubicación: " + medico.DescripcionConsultorio + ".");
-            sb.AppendLine("🗺️ Cómo llegar: " + sede.GoogleMapsUrl);
-            sb.AppendLine("Nota importante: Para aprovechar al máximo la consulta en Endocrinología, recuerda acudir con tus estudios de laboratorio recientes *impresos* y tus recetas médicas anteriores.");
-
+            // Requerimiento: cuando sí hay citas, NO responder aquí; devolver payload no-terminal.
             return new AiToolActionResultDto
             {
-                ToolName = "reply_message",
-                ArgumentsJson = string.Empty,
-                ReplyMessage = sb.ToString().TrimEnd()
+                ToolName = "get_upcoming_appointments",
+                ArgumentsJson = argsJson,
+                UpcomingAppointmentsResponse = new GetUpcomingAppointmentsResponseDto
+                {
+                    Appointments = appointments.ToList()
+                }
             };
         }
         catch (Exception ex)
@@ -970,6 +1056,44 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
                 ReplyMessage = "En este momento no puedo consultar tus próximas citas. Por favor, intenta nuevamente más tarde."
             };
         }
+    }
+
+    private static string BuildNoUpcomingAppointmentsReply(string nombre, string telefonos, string horario)
+    {
+        string nombreNorm = nombre?.Trim() ?? string.Empty;
+        string telefonosNorm = telefonos?.Trim() ?? string.Empty;
+        string horarioNorm = horario?.Trim() ?? string.Empty;
+
+        const string prefix = "No encontré una cita vigente a tu número, por lo que no puedo continuar con esta solicitud. " +
+                              "Si necesitas asistencia o requieres validar tus datos, puedes comunicarte directamente con nuestra asistente";
+
+        // Nombre (opcional)
+        string nombreFragment = string.IsNullOrWhiteSpace(nombreNorm)
+            ? string.Empty
+            : " *" + nombreNorm + "*";
+
+        // Teléfonos (gobierna también el horario)
+        if (string.IsNullOrWhiteSpace(telefonosNorm))
+        {
+            return (prefix + nombreFragment + ".").Replace("  ", " ");
+        }
+
+        string telefonosFragment = " al *" + telefonosNorm + "*";
+
+        // Horario (solo si hay teléfonos)
+        string horarioFragment = string.IsNullOrWhiteSpace(horarioNorm)
+            ? string.Empty
+            : " (" + horarioNorm + ")";
+
+        string reply = prefix + nombreFragment + telefonosFragment + horarioFragment + ".";
+
+        // Seguridad extra: evitar dobles espacios si se omitió nombre
+        while (reply.Contains("  ", StringComparison.Ordinal))
+        {
+            reply = reply.Replace("  ", " ");
+        }
+
+        return reply;
     }
 
     private async Task<Dictionary<string, object>> ExecuteGetOfficialFaqToolCallAsync(CancellationToken ct)
@@ -1049,6 +1173,15 @@ public sealed class LlmToolOrchestrator : ILlmToolOrchestrator
         "  \"type\": \"object\",\n" +
         "  \"properties\": { },\n" +
         "  \"required\": [ ]\n" +
+        "}";
+
+    // Tool cancel_appointment requiere eventId.
+    private const string CancelAppointmentArgsJsonSchema = "{\n" +
+        "  \"type\": \"object\",\n" +
+        "  \"properties\": {\n" +
+        "    \"eventId\": { \"type\": \"string\", \"description\": \"Id interno del evento a cancelar (nunca se muestra al paciente)\" }\n" +
+        "  },\n" +
+        "  \"required\": [\"eventId\" ]\n" +
         "}";
 
     private static Dictionary<string, string[]> ValidateRequest(AiInterpretRequestDto request, out string phoneDigits, out string text)

@@ -30,6 +30,34 @@ public sealed class CalendarService : ICalendarService
         }
     }
 
+    public async Task CancelEventAsync(string eventId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(eventId))
+        {
+            throw new ArgumentException(nameof(eventId));
+        }
+
+        try
+        {
+            await _calendarClient.DeleteEventAsync(_calendarId, eventId.Trim(), sendNotifications: false, ct);
+
+            _logger.LogInformation(
+                "Calendar: evento eliminado calendarId={CalendarId} eventId={EventId} sendNotifications={SendNotifications}",
+                _calendarId,
+                eventId.Trim(),
+                false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Calendar: error eliminando evento calendarId={CalendarId} eventId={EventId}",
+                _calendarId,
+                eventId.Trim());
+            throw;
+        }
+    }
+
     public async Task<CreateCalendarEventResponseDto> CreateEventAsync(CreateCalendarEventRequestDto request)
     {
         Dictionary<string, string[]> errors = ValidateCreateRequest(request, out string summary, out string description, out DateTimeOffset start, out DateTimeOffset end);
@@ -181,6 +209,7 @@ public sealed class CalendarService : ICalendarService
 
             mapped.Add(new UpcomingAppointmentDto
             {
+                EventId = ev.EventId ?? string.Empty,
                 Name = ExtractNameFromSummaryOrFallback(ev.Summary),
                 StartTime = ev.Interval.Start.ToString("O"),
                 EndTime = ev.Interval.End.ToString("O")

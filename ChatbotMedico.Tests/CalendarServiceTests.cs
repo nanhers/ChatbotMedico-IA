@@ -12,6 +12,72 @@ public sealed class CalendarServiceTests
     private const string DefaultCalendarId = "primary";
     private const string DefaultTimeZone = "America/Mexico_City";
 
+    [Fact]
+    public async Task CancelEventAsync_HappyPath_CallsClientOnce_WithSendNotificationsFalse()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        string eventId = "evt123";
+        using var cts = new CancellationTokenSource();
+
+        clientMock
+            .Setup(c => c.DeleteEventAsync(DefaultCalendarId, eventId, false, cts.Token))
+            .Returns(Task.CompletedTask);
+
+        await sut.CancelEventAsync(eventId, cts.Token);
+
+        clientMock.Verify(c => c.DeleteEventAsync(DefaultCalendarId, eventId, false, cts.Token), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    public async Task CancelEventAsync_WhenEventIdIsInvalid_ThrowsArgumentException_AndDoesNotCallClient(string? eventId)
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => sut.CancelEventAsync(eventId!, CancellationToken.None));
+
+        clientMock.Verify(c => c.DeleteEventAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CancelEventAsync_WhenNotFound_Rethrows_AndCallsClientOnce()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        string eventId = "evt_missing";
+
+        clientMock
+            .Setup(c => c.DeleteEventAsync(DefaultCalendarId, eventId, false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("missing"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CancelEventAsync(eventId, CancellationToken.None));
+
+        clientMock.Verify(c => c.DeleteEventAsync(DefaultCalendarId, eventId, false, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CancelEventAsync_WhenUnexpectedError_Rethrows_AndCallsClientOnce()
+    {
+        var clientMock = new Mock<ICalendarClient>(MockBehavior.Strict);
+        var sut = CreateSut(clientMock);
+
+        string eventId = "evt_boom";
+
+        clientMock
+            .Setup(c => c.DeleteEventAsync(DefaultCalendarId, eventId, false, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("boom"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.CancelEventAsync(eventId, CancellationToken.None));
+
+        clientMock.Verify(c => c.DeleteEventAsync(DefaultCalendarId, eventId, false, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private static CalendarService CreateSut(Mock<ICalendarClient> clientMock, string calendarId = DefaultCalendarId)
     {
         var logger = Mock.Of<ILogger<CalendarService>>();

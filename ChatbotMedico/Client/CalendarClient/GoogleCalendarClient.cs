@@ -191,6 +191,57 @@ public sealed class GoogleCalendarClient : ICalendarClient
             Description: created.Description);
     }
 
+    public async Task DeleteEventAsync(string calendarId, string eventId, bool sendNotifications, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(calendarId))
+        {
+            throw new ArgumentException("calendarId es obligatorio.", nameof(calendarId));
+        }
+
+        if (string.IsNullOrWhiteSpace(eventId))
+        {
+            throw new ArgumentException("eventId es obligatorio.", nameof(eventId));
+        }
+
+        var svc = await CreateCalendarServiceAsync();
+
+        _logger.LogInformation(
+            "Eliminando evento en Google Calendar. calendarId={CalendarId} eventId={EventId} sendNotifications={SendNotifications}",
+            calendarId, eventId, sendNotifications);
+
+        try
+        {
+            EventsResource.DeleteRequest delete = svc.Events.Delete(calendarId, eventId);
+
+            // Requisito: NO notificar.
+            // El SDK expone SendUpdates en delete; usamos "none" como equivalente a no emails / no updates.
+            if (!sendNotifications)
+            {
+                delete.SendUpdates = EventsResource.DeleteRequest.SendUpdatesEnum.None;
+            }
+
+            await delete.ExecuteAsync(ct);
+        }
+        catch (Google.GoogleApiException ex) when (ex.HttpStatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            _logger.LogError(
+                ex,
+                "Evento no encontrado al eliminar en Google Calendar. calendarId={CalendarId} eventId={EventId} sendNotifications={SendNotifications}",
+                calendarId, eventId, sendNotifications);
+
+            throw new InvalidOperationException($"No existe el evento '{eventId}'.", ex);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(
+                ex,
+                "Error eliminando evento en Google Calendar. calendarId={CalendarId} eventId={EventId} sendNotifications={SendNotifications}",
+                calendarId, eventId, sendNotifications);
+
+            throw;
+        }
+    }
+
     public async Task<CalendarEventInfo?> GetEventAsync(string calendarId, string eventId, string timeZone)
     {
         var svc = await CreateCalendarServiceAsync();
